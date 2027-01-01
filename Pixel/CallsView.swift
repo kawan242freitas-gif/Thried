@@ -91,6 +91,9 @@ struct CallsView:View {
     @State private var selection=Set<UUID>()
     @State private var sheet:CallSheet?
     @State private var route:CallRoute?
+    @StateObject private var tabBarIntent=PixelTabBarIntent()
+    @State private var rootReturning=false
+    private var rootBarBlocked:Bool{selecting || rootSearchFocused || !search.isEmpty || sheet != nil || activeCall != nil}
     @State private var activeCall:DemoCall?
     @State private var deleteConfirm=false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -139,7 +142,8 @@ struct CallsView:View {
                     }.padding(.top,top+1).padding(.leading,16).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).zIndex(10)
                 }
             }.ignoresSafeArea(edges:.top)
-        }.toolbar(.hidden,for:.navigationBar).toolbarBackground(.hidden,for:.tabBar).toolbar(selecting || rootSearchFocused || !search.isEmpty || route != nil || sheet != nil || activeCall != nil ? .hidden:.visible,for:.tabBar).onAppear{loadHistory()}
+        }.toolbar(.hidden,for:.navigationBar).toolbarBackground(.hidden,for:.tabBar).background(PixelAccountTabBarAnchor(intent:tabBarIntent,rootVisible:!rootBarBlocked && route==nil,allowReturn:!rootBarBlocked,returning:$rootReturning).frame(width:0,height:0))
+        .toolbar(rootBarBlocked || (route != nil && !rootReturning) ? .hidden:.visible,for:.tabBar).onAppear{loadHistory()}
         .navigationDestination(item:$route){r in
             switch r{
             case .detail(let call):CallDetailsDemo(call:call,onCall:{kind in startCall(contact:call,kind:kind)})

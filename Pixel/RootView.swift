@@ -24,6 +24,11 @@ struct RootView: View {
     @AppStorage("pixel.theme.iconStyle") private var themeIconStyle="original"
     @AppStorage(PixelModKeys.chatBadge) private var chatBadge=true
     @AppStorage(PixelModKeys.statusBadge) private var statusBadge=true
+    @AppStorage(PixelCallBadgeLedger.historyKey) private var callHistoryData=Data()
+    @AppStorage(PixelCallBadgeLedger.seenKey) private var seenMissedCallData=Data()
+    private var missedCallCount:Int{
+        selected == .calls ? 0:PixelCallBadgeLedger.count(history:callHistoryData,seen:seenMissedCallData)
+    }
     @AppStorage(PixelConversationSettingsNotices.storageKey) private var seenConversationNotices=Data()
     private var settingsNoticeCount:Int{PixelConversationSettingsNotices.pending(in:seenConversationNotices).count}
     var unread: Int { model.unreadMessageCount }
@@ -48,6 +53,8 @@ struct RootView: View {
         .background(pixelBackground.ignoresSafeArea(.container))
         .toolbarBackground(.hidden,for:.tabBar)
         .tint(pixelInk).onAppear{migrateProfileRecado(model);model.pruneStatuses()}
+            .onChange(of:selected){_,tab in if tab == .calls{acknowledgeMissedCalls()}}
+            .onChange(of:callHistoryData){_,_ in if selected == .calls{acknowledgeMissedCalls()}}
             .onChange(of:scenePhase){_,phase in if phase == .active{model.pruneStatuses()}}
             .task(id:PixelDeadlineKey(deadline:model.nextStatusExpiry,active:scenePhase == .active,clockRevision:statusClockRevision)){
                 guard scenePhase == .active,let expiry=model.nextStatusExpiry else{return}
@@ -66,15 +73,20 @@ struct RootView: View {
             .alert("Autenticação não concluída",isPresented:$model.lockAuthFailed){Button("OK",role:.cancel){}}message:{Text("A conversa não foi alterada.")}
             .alert("Conversas trancadas",isPresented:$model.lockHelp){Button("OK",role:.cancel){}}message:{Text("A proteção é local. Não há criptografia de mensagens nem sincronização entre dispositivos.")}
     }
+    private func acknowledgeMissedCalls(){
+        if let data=PixelCallBadgeLedger.seenAfterOpening(history:callHistoryData),data != seenMissedCallData{
+            seenMissedCallData=data
+        }
+    }
     @MainActor private func tabLabel(_ text:String,_ tab:MainTab,_ icon:String)->some View {
         let asset="Nav"+icon+(selected==tab ? "Selected":"Outline")
-        let symbol:String? = tab == .marketplace ? (selected==tab ? "bag.fill":"bag") : themeIconStyle == "system" ? (tab == .chats ? (selected==tab ? "bubble.left.and.bubble.right.fill":"bubble.left.and.bubble.right") : tab == .calls ? (selected==tab ? "phone.fill":"phone") : "circle.dashed") : nil
-        let count=tab == .chats ? (chatBadge ? unread:0) : tab == .updates ? (statusBadge ? model.statusInbox.unreadCount:0) : 0
+        let symbol:String? = themeIconStyle == "system" ? (tab == .marketplace ? (selected==tab ? "bag.fill":"bag") : tab == .chats ? (selected==tab ? "bubble.left.and.bubble.right.fill":"bubble.left.and.bubble.right") : tab == .calls ? (selected==tab ? "phone.fill":"phone") : "circle.dashed") : nil
+        let count=tab == .chats ? (chatBadge ? unread:0) : tab == .updates ? (statusBadge ? model.statusInbox.unreadCount:0) : tab == .calls ? missedCallCount:0
         return Label{Text(text)}icon:{
-            if tab == .chats || tab == .updates {
-                PixelUnreadTabIcon.image(asset:tab == .updates && selected != tab && count == 0 ? "NavUpdatesPlainOutline" : asset,count:count,dotOnly:tab == .updates,accent:accent,scheme:colorScheme,hybridChats:tab == .chats,systemName:symbol)
+            if tab == .chats || tab == .updates || (tab == .calls && count>0) {
+                PixelUnreadTabIcon.image(asset:tab == .updates && selected != tab && count == 0 ? "NavUpdatesPlainOutline" : asset,count:count,dotOnly:tab == .updates,accent:accent,scheme:colorScheme,hybridChats:tab == .chats,systemName:symbol,badgeInk:tab == .calls ? ChatColors.foreground(for:PixelTheme.current().accent):nil)
             }else if let symbol{Image(systemName:symbol).renderingMode(.template)}else{Image(asset).renderingMode(.template)}
-        }.accessibilityValue(count>0 ? "\(count) "+(tab == .updates ? "novos status":"mensagens não lidas") : "")
+        }.accessibilityValue(count>0 ? "\(count) "+(tab == .updates ? "novos status":tab == .calls ? "ligações perdidas não vistas":"mensagens não lidas") : "")
     }
     @MainActor private func avatarIcon()->Image {
         // The white rim belongs to the avatar itself, not to the tab's
@@ -178,16 +190,18 @@ struct ChatsView: View {
         switch filter{case .all:return true;case .unread:return chat.unread>0;case .favorites:return chat.favorite;case .groups:return chat.group}
     }) }
     private let searchTravel:CGFloat=PixelSearchCollapseGeometry.travel
+    private var chatRootModalBlocked:Bool {
+        selectionMode || showNew || showBrief || contextLists != nil ||
+        lockRequest != nil || swipeMore != nil || chatStatusViewer != nil
+    }
     private var chatRootBlocked:Bool {
-        selectionMode || showGlobalSearch || showLockedFolder || showNew || showBrief ||
-        contextLists != nil || lockRequest != nil || swipeMore != nil ||
-        chatStatusViewer != nil
+        chatRootModalBlocked || ((showGlobalSearch || showLockedFolder) && !model.chatTabReturnTransition)
     }
     // With the approved compact title, only the search strip collapses.
     private var collapse:CGFloat{min(1,max(0,offset/searchTravel))}
     var body: some View {
         mainLayout
-            .background(PixelNavbarTransition(model:model,eligible:!chatRootBlocked && !model.mediaTabBarHidden && !model.archiveSelectionVisible,openingChat:goTo != nil,intent:chatBarIntent).frame(width:0,height:0))
+            .background(PixelNavbarTransition(model:model,eligible:!chatRootModalBlocked && !model.mediaTabBarHidden && !model.archiveSelectionVisible,openingChat:goTo != nil,intent:chatBarIntent).frame(width:0,height:0))
 .toolbar(.hidden,for:.navigationBar).toolbarBackground(.hidden,for:.tabBar).toolbar(chatRootBlocked || model.conversationTabBarHidden || (goTo != nil && !model.chatTabReturnTransition) ? .hidden:.visible,for:.tabBar).navigationDestination(item:$goTo){id in ChatView(id:id)}
             .navigationDestination(isPresented:$showLockedFolder){LockedChatsView(authorized:true)}
             .navigationDestination(isPresented:$showGlobalSearch){LockedChatSearchView()}

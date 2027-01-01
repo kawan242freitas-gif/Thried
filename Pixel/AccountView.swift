@@ -236,6 +236,7 @@ struct ProfileView:View {
     @State private var edit=false
     @State private var accountRoute:String?
     @StateObject private var accountBarIntent=PixelTabBarIntent()
+    @State private var rootReturning=false
     @State private var moodSheet=false
     @State private var qr=false
     @State private var addAccount=false
@@ -257,6 +258,7 @@ struct ProfileView:View {
     private var headerBlur:Double{Double(min(1,max(0,offset/24)))}
     private var mainMode:Bool{!searching && !moodSheet && !qr && !addAccount && !photo}
     private var rootVisible:Bool{mainMode && !edit && accountRoute==nil}
+    private var rootBarVisible:Bool{rootVisible || (rootReturning && mainMode)}
     private func hideForAccountRoute(){
         accountBarIntent.hideBeforeNavigation()
         onMainVisibilityChanged(false)
@@ -269,11 +271,11 @@ struct ProfileView:View {
                 profileContent
             }
         }
-        .background(PixelAccountTabBarAnchor(intent:accountBarIntent,rootVisible:rootVisible,allowReturn:mainMode).frame(width:0,height:0))
+        .background(PixelAccountTabBarAnchor(intent:accountBarIntent,rootVisible:rootVisible,allowReturn:mainMode,returning:$rootReturning).frame(width:0,height:0))
         .toolbar(.hidden,for:.navigationBar)
-        .toolbar(rootVisible ? .visible:.hidden,for:.tabBar)
-        .onAppear{onMainVisibilityChanged(rootVisible)}
-        .onChange(of:rootVisible){_,visible in
+        .toolbar(rootBarVisible ? .visible:.hidden,for:.tabBar)
+        .onAppear{onMainVisibilityChanged(rootBarVisible)}
+        .onChange(of:rootBarVisible){_,visible in
             onMainVisibilityChanged(visible)
             if visible{accountBarIntent.showRoot()}
         }

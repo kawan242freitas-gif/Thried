@@ -50,7 +50,7 @@ import UIKit
                   let coordinator=nav.transitionCoordinator,
                   coordinator.viewController(forKey:.to) === root,
                   let source=coordinator.viewController(forKey:.from),source !== root,
-                  let model,model.chatScreenVisible || openingChat,
+                  let model,
                   eligible,!model.mediaTabBarHidden,!model.archiveSelectionVisible else{return}
             beginReturn(tab:tab,nav:nav,coordinator:coordinator,model:model)
         }
@@ -58,7 +58,6 @@ import UIKit
         override func viewWillDisappear(_ animated:Bool){
             super.viewWillDisappear(animated)
             guard #available(iOS 18.0,*),
-                  openingChat,
                   let nav=navigationController,let root=nav.viewControllers.first,
                   belongs(to:root),let tab=tabBarController,isSelected(nav:nav,tab:tab),
                   let coordinator=nav.transitionCoordinator,
@@ -133,20 +132,13 @@ import UIKit
             let id=UUID();operation=id;returning=true
             previousChatVisible=model.chatScreenVisible
             let bar=tab.tabBar
-            let reduce=UIAccessibility.isReduceMotionEnabled
-            UIView.performWithoutAnimation{
-                tab.setTabBarHidden(false,animated:false)
-                tab.view.layoutIfNeeded()
-                bar.alpha=reduce ? 1:0
-            }
+            PixelTabBarIntent.setHidden(false,tab:tab)
+            UIView.performWithoutAnimation{tab.view.layoutIfNeeded();bar.alpha=1}
             DispatchQueue.main.async{[weak self,weak model,weak tab,weak nav] in
                 guard let self,let tab,let nav,self.operation==id,self.isSelected(nav:nav,tab:tab) else{return}
                 var transaction=Transaction(animation:nil)
                 transaction.disablesAnimations=true
                 withTransaction(transaction){model?.chatTabReturnTransition=true}
-            }
-            if !reduce{
-                UIView.animate(withDuration:0.12,delay:0,options:[.curveEaseOut,.beginFromCurrentState,.allowUserInteraction]){bar.alpha=1}
             }
             coordinator.notifyWhenInteractionChanges{[weak self,weak tab,weak nav] context in
                 guard context.isCancelled,let self,let tab,let nav,self.operation==id else{return}

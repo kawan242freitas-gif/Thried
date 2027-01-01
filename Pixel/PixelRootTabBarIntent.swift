@@ -38,25 +38,52 @@ import UIKit
     }
 }
 
-// Account roots hide on the initiating tap, and the lifecycle fallback covers
-// standard NavigationLinks. A cancelled return restores the hidden state.
+// Every selected tab root uses the same native early-return relay as Conta.
+// It uses the actual navigation transition (button or interactive pop), not
+// route-binding timing. A cancelled pop restores the hidden state.
 @MainActor struct PixelAccountTabBarAnchor:UIViewControllerRepresentable{
     let intent:PixelTabBarIntent
     let rootVisible:Bool
     let allowReturn:Bool
+    @Binding var returning:Bool
+    init(intent:PixelTabBarIntent,rootVisible:Bool,allowReturn:Bool,returning:Binding<Bool> = .constant(false)){
+        self.intent=intent;self.rootVisible=rootVisible;self.allowReturn=allowReturn;_returning=returning
+    }
     func makeUIViewController(context:Context)->Probe{
         let controller=Probe()
         controller.rootVisible=rootVisible;controller.allowReturn=allowReturn
+        controller.returnState=$returning
         intent.anchor=controller
         return controller
     }
     func updateUIViewController(_ controller:Probe,context:Context){
         controller.rootVisible=rootVisible;controller.allowReturn=allowReturn
+        controller.returnState=$returning
         intent.anchor=controller
+        if rootVisible{controller.clearCompletedReturn()}
     }
     @MainActor final class Probe:UIViewController{
         var rootVisible=true
         var allowReturn=true
+        var returnState:Binding<Bool>?
+        private var returnID:UUID?
+        private var returnGeneration=UUID()
+
+        // Publish state outside UIKit/SwiftUI's current update transaction.
+        private func publishReturn(_ value:Bool){
+            let generation=UUID()
+            returnGeneration=generation
+            DispatchQueue.main.async{[weak self] in
+                guard let self,self.returnGeneration==generation,
+                      let state=self.returnState,state.wrappedValue != value else{return}
+                var transaction=Transaction(animation:nil)
+                transaction.disablesAnimations=true
+                withTransaction(transaction){state.wrappedValue=value}
+            }
+        }
+        func clearCompletedReturn(){
+            if returnID==nil,returnState?.wrappedValue==true{publishReturn(false)}
+        }
         override func loadView(){
             let passive=UIView()
             passive.backgroundColor = .clear
@@ -73,6 +100,8 @@ import UIKit
                   transition.viewController(forKey:.from) === root,
                   let target=transition.viewController(forKey:.to),
                   target !== root,nav.viewControllers.contains(where:{$0===target}) else{return}
+            returnID=nil
+            publishReturn(false)
             PixelTabBarIntent.setHidden(true,tab:tab)
             _=transition.animate(alongsideTransition:nil,completion:{[weak self,weak nav,weak tab,weak root] ctx in
                 guard ctx.isCancelled,let self,self.rootVisible,let nav,let tab,let root,
@@ -89,11 +118,38 @@ import UIKit
                   let transition=nav.transitionCoordinator,
                   transition.viewController(forKey:.to) === root,
                   let source=transition.viewController(forKey:.from),source !== root else{return}
+            let id=UUID()
+            returnID=id
+            // Show instantly, as in the existing Conta reference, while the
+            // UIKit interactive transition is still in progress.
             PixelTabBarIntent.setHidden(false,tab:tab)
-            transition.notifyWhenInteractionChanges{[weak nav,weak tab] ctx in
-                guard ctx.isCancelled,let nav,let tab,PixelTabBarIntent.selected(nav:nav,tab:tab) else{return}
-                PixelTabBarIntent.setHidden(true,tab:tab)
+            publishReturn(true)
+            transition.notifyWhenInteractionChanges{[weak self,weak nav,weak tab] ctx in
+                guard ctx.isCancelled,let self,let nav,let tab else{return}
+                self.finishReturn(id:id,nav:nav,tab:tab,cancelled:true)
             }
+            _=transition.animate(alongsideTransition:nil,completion:{[weak self,weak nav,weak tab] ctx in
+                guard let self,let nav,let tab else{return}
+                self.finishReturn(id:id,nav:nav,tab:tab,cancelled:ctx.isCancelled)
+            })
+        }
+        @available(iOS 18.0,*)
+        private func finishReturn(id:UUID,nav:UINavigationController,tab:UITabBarController,cancelled:Bool){
+            guard returnID==id else{return}
+            returnID=nil
+            guard PixelTabBarIntent.selected(nav:nav,tab:tab) else{publishReturn(false);return}
+            if cancelled{
+                publishReturn(false)
+                PixelTabBarIntent.setHidden(true,tab:tab)
+                return
+            }
+            guard let root=nav.viewControllers.first,nav.topViewController===root,allowReturn else {
+                publishReturn(false);return
+            }
+            PixelTabBarIntent.setHidden(false,tab:tab)
+            // Keep return eligibility until the owning route's binding has
+            // caught up with UIKit. The subsequent root update clears it.
+            if rootVisible{publishReturn(false)}
         }
         override func viewDidAppear(_ animated:Bool){
             super.viewDidAppear(animated)
@@ -249,16 +305,20 @@ enum PixelTabPolicy {
             view.isUserInteractionEnabled=false
             view.accessibilityElementsHidden=true
         }
+        private func setDepth(_ away:Bool){
+            guard let depth,depth.wrappedValue != away else{return}
+            var transaction=Transaction(animation:nil)
+            transaction.disablesAnimations=true
+            withTransaction(transaction){depth.wrappedValue=away}
+        }
         private func syncDepth(){
             guard let nav=navigationController,let root=nav.viewControllers.first,
-                  PixelTabBarIntent.contains(self,in:root),let top=nav.topViewController,
-                  let depth else{return}
+                  PixelTabBarIntent.contains(self,in:root),let top=nav.topViewController else{return}
             let away=top !== root
-            if depth.wrappedValue != away {
-                var transaction=Transaction(animation:nil)
-                transaction.disablesAnimations=true
-                withTransaction(transaction){depth.wrappedValue=away}
-            }
+            // SwiftUI's enclosing toolbar must also release its hidden
+            // preference during a genuine pop to the root.
+            if nav.transitionCoordinator?.viewController(forKey:.to) === root,away{return}
+            setDepth(away)
             // Inactive stacks may update their own state, never the shared bar.
             if #available(iOS 18.0,*),away,let tab=tabBarController,
                PixelTabBarIntent.selected(nav:nav,tab:tab),!tab.isTabBarHidden,
@@ -276,6 +336,21 @@ enum PixelTabPolicy {
             syncDepth()
             _=transition.animate(alongsideTransition:nil,completion:{[weak self] _ in
                 self?.syncDepth()
+            })
+        }
+        override func viewWillAppear(_ animated:Bool){
+            super.viewWillAppear(animated)
+            guard let nav=navigationController,let root=nav.viewControllers.first,
+                  PixelTabBarIntent.contains(self,in:root),
+                  let transition=nav.transitionCoordinator,
+                  transition.viewController(forKey:.to) === root,
+                  let source=transition.viewController(forKey:.from),source !== root else{return}
+            setDepth(false)
+            transition.notifyWhenInteractionChanges{[weak self] ctx in
+                if ctx.isCancelled{self?.setDepth(true)}
+            }
+            _=transition.animate(alongsideTransition:nil,completion:{[weak self] ctx in
+                self?.setDepth(ctx.isCancelled)
             })
         }
         override func viewDidDisappear(_ animated:Bool){

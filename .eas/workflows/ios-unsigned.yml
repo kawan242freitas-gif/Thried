@@ -83,6 +83,22 @@ jobs:
         run: python3 tests/EmojiOverlaySmoke.py
       - name: Testar altura dos menus de redefinicao
         run: python3 tests/ResetMenuHeightSmoke.py
+      - name: Testar rolagem e retorno da navbar
+        run: |
+          swiftc Pixel/PixelMarketplaceScrollState.swift tests/MarketplaceScrollSmoke.swift -o /tmp/thried-marketplace-scroll-tests
+          /tmp/thried-marketplace-scroll-tests
+          python3 tests/GlobalNavbarReturnSmoke.py
+          python3 tests/MarketplaceNavbarIconsSmoke.py
+      - name: Testar contador de chamadas perdidas
+        run: |
+          swiftc Pixel/PixelCallBadgeLedger.swift tests/CallBadgeLedgerSmoke.swift -o /tmp/thried-call-badge-tests
+          /tmp/thried-call-badge-tests
+          python3 tests/CallBadgeIntegrationSmoke.py
+      - name: Testar gestos de resposta no status
+        run: |
+          swiftc Pixel/PixelStatusReplyGesture.swift tests/StatusReplyGestureSmoke.swift -o /tmp/thried-status-reply-tests
+          /tmp/thried-status-reply-tests
+          python3 tests/StatusReplyIntegrationSmoke.py
       - name: Testar Marketplace local
         run: |
           python3 tests/MarketplaceIntegrationSmoke.py

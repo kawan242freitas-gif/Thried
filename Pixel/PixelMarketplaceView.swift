@@ -61,11 +61,25 @@ private struct PixelMarketplacePhoto: View {
     }
 }
 
+private struct PixelMarketplaceHeaderHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 44
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 struct PixelMarketplaceView: View {
     @EnvironmentObject private var model: PixelStore
     @Environment(\.pixelAccent) private var accent
     @StateObject private var store = PixelMarketplaceStore()
     @State private var search = ""
+    @State private var scrollOffset: CGFloat = 0
+    @State private var scrollState = PixelMarketplaceScrollState()
+    @State private var headerTitleHeight: CGFloat = 44
+    @FocusState private var searchFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var tabBarIntent = PixelTabBarIntent()
+    @State private var rootReturning = false
     @State private var category: PixelMarketplaceCategory?
     @State private var condition: PixelMarketplaceCondition?
     @State private var cheapest = false
@@ -78,36 +92,83 @@ struct PixelMarketplaceView: View {
         store.catalog.explore(query: search, category: category, condition: condition, cheapest: cheapest)
     }
 
+    private var rootVisible: Bool { selected == nil && !showMine && editor == nil }
+    // While near the top, the strip's bottom tracks the scroll content.
+    // Past its travel, reversing direction reveals it as a floating strip.
+    private var searchStripHeight: CGFloat {
+        scrollState.collapsed && !searchFocused ? max(0, 54 - scrollOffset) : 54
+    }
+    private var returnEligible: Bool { editor == nil && !searchFocused }
+
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            ScrollView {
-                LazyVStack(spacing: 12) {
-                    HStack {
-                        Text(cheapest ? "Menores preços" : "Anúncios recentes").font(.headline)
-                        Spacer()
-                        Image(systemName: "list.bullet").foregroundStyle(pixelMuted).accessibilityHidden(true)
-                    }.padding(.top, 7).padding(.bottom, 2)
-                    if visible.isEmpty {
-                        ContentUnavailableView("Nenhum anúncio encontrado", systemImage: "bag", description: Text("Tente outra busca ou altere os filtros."))
-                            .padding(.top, 30)
+        GeometryReader { geo in
+            let top = geo.safeAreaInsets.top
+            ZStack(alignment: .top) {
+                pixelBackground.ignoresSafeArea(.container)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        // Full-size reservation stays in the scroll content;
+                        // collapsing the overlay never changes scroll geometry.
+                        Color.clear.frame(height: top + headerTitleHeight + 54 + 16)
+                            .background {
+                                GeometryReader { g in
+                                    Color.clear.preference(key: PixelOffsetKey.self, value: -g.frame(in: .named("marketplace-scroll")).minY)
+                                }
+                            }
+                        LazyVStack(spacing: 12) {
+                            HStack {
+                                Text(cheapest ? "Menores preços" : "Anúncios recentes").font(.headline)
+                                Spacer()
+                                Image(systemName: "list.bullet").foregroundStyle(pixelMuted).accessibilityHidden(true)
+                            }.padding(.top, 7).padding(.bottom, 2)
+                            if visible.isEmpty {
+                                ContentUnavailableView("Nenhum anúncio encontrado", systemImage: "bag", description: Text("Tente outra busca ou altere os filtros."))
+                                    .padding(.top, 30)
+                            }
+                            ForEach(visible) { listing in
+                                PixelMarketplaceRow(listing: listing, saved: store.catalog.saved.contains(listing.id),
+                                    onOpen: { selected = listing.id }, onSave: { store.toggleSaved(listing.id) })
+                            }
+                            AccountNote(text: "Marketplace de demonstração. Anúncios e conversas permanecem neste dispositivo. Não há pagamentos nem entrega real de mensagens.", centered: true)
+                                .padding(.vertical, 14)
+                        }.padding(.horizontal, 16).padding(.bottom, 24)
                     }
-                    ForEach(visible) { listing in
-                        PixelMarketplaceRow(listing: listing, saved: store.catalog.saved.contains(listing.id),
-                            onOpen: { selected = listing.id }, onSave: { store.toggleSaved(listing.id) })
-                    }
-                    AccountNote(text: "Marketplace de demonstração. Anúncios e conversas permanecem neste dispositivo. Não há pagamentos nem entrega real de mensagens.", centered: true)
-                        .padding(.vertical, 14)
-                }.padding(.horizontal, 16).padding(.bottom, 24)
-            }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively)
+                    .frame(minHeight: geo.size.height + top + 54, alignment: .top)
+                }
+                .coordinateSpace(name: "marketplace-scroll")
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.always, axes: .vertical)
+                .scrollDismissesKeyboard(.interactively)
+                .modifier(PixelAccountScrollTracking(offset: $scrollOffset))
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: top)
+                    header
+                }
+                .background { PixelScrollHeaderBackdrop(offset: scrollOffset) }
+                .zIndex(1)
+            }
+            .onPreferenceChange(PixelMarketplaceHeaderHeightKey.self) { headerTitleHeight = $0 }
+            .ignoresSafeArea(.container, edges: .top)
         }
+        .onChange(of: scrollOffset) { _, value in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.20)) {
+                scrollState.update(value, searchFocused: searchFocused)
+            }
+        }
+        .onChange(of: searchFocused) { _, focused in
+            if focused { scrollState.reveal() }
+        }
+        .background(PixelAccountTabBarAnchor(intent: tabBarIntent, rootVisible: rootVisible, allowReturn: returnEligible, returning: $rootReturning).frame(width: 0, height: 0))
         .background(pixelBackground.ignoresSafeArea(.container))
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar(rootVisible || (rootReturning && returnEligible) ? .visible : .hidden, for: .tabBar)
         .navigationDestination(item: $selected) { id in
             PixelMarketplaceDetails(store: store, listingID: id)
+                .toolbar(.hidden, for: .tabBar)
         }
         .navigationDestination(isPresented: $showMine) {
             PixelMarketplaceCollectionView(store: store, makeDraft: { newDraft() })
+                .toolbar(.hidden, for: .tabBar)
         }
         .sheet(item: $editor) { listing in
             PixelMarketplaceEditor(listing: listing, editing: false) { draft in store.publish(draft) }
@@ -118,15 +179,16 @@ struct PixelMarketplaceView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Text("Marketplace").font(.system(size: 27, weight: .bold)).lineLimit(1).minimumScaleFactor(0.70)
                 Spacer(minLength: 4)
                 PixelRoundButton(icon: "bag", label: "Meus anúncios e salvos") { showMine = true }
                 PixelRoundButton(icon: "plus", glyph: 25, tint: accent, label: "Novo anúncio") { newListing() }
             }
+            .background { GeometryReader { g in Color.clear.preference(key: PixelMarketplaceHeaderHeightKey.self, value: g.size.height) } }
             HStack(spacing: 8) {
-                PixelSearchField(text: $search, placeholder: "Buscar produtos")
+                PixelSearchField(text: $search, placeholder: "Buscar produtos").focused($searchFocused)
                 Menu {
                     Section("Categoria") {
                         Button { category = nil } label: { filterLabel("Todas", selected: category == nil) }
@@ -154,6 +216,12 @@ struct PixelMarketplaceView: View {
                         .frame(width: 44, height: 44).pixelGlass(Circle(), interactive: true)
                 }.accessibilityLabel("Filtrar anúncios")
             }
+            .padding(.top, 10)
+            .frame(height: searchStripHeight, alignment: .bottom)
+            .clipped()
+            .opacity(Double(searchStripHeight / 54))
+            .allowsHitTesting(searchStripHeight >= 44)
+            .accessibilityHidden(searchStripHeight < 44)
         }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
     }
 
@@ -268,60 +336,88 @@ private struct PixelMarketplaceDetails: View {
     @State private var confirmDelete = false
     @State private var photoIndex = 0
     @State private var localIssue: String?
+    @State private var detailOffset: CGFloat = 0
+    @State private var detailHeaderHeight: CGFloat = 44
 
     var body: some View {
         VStack(spacing: 0) {
             if let listing = store.item(listingID) {
-                AccountHeader(title: "Detalhes do anúncio", action: { dismiss() }) {
-                    if !listing.isOwn {
-                        AccountCircleButton(icon: .heart, label: store.catalog.saved.contains(listing.id) ? "Remover dos salvos" : "Salvar anúncio",
-                            foreground: store.catalog.saved.contains(listing.id) ? accent : pixelInk) { store.toggleSaved(listing.id) }
-                    }
-                }.padding(.top, 8)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        let count = max(1, listing.photos.count)
-                        TabView(selection: $photoIndex) {
-                            ForEach(0..<count, id: \.self) { index in
-                                PixelMarketplacePhoto(listing: listing, index: index).tag(index)
+                GeometryReader { geo in
+                    let top = geo.safeAreaInsets.top
+                    ZStack(alignment: .top) {
+                        pixelBackground.ignoresSafeArea(.container)
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Color.clear.frame(height: top + detailHeaderHeight + 8)
+                                    .background {
+                                        GeometryReader { g in
+                                            Color.clear.preference(key: PixelOffsetKey.self, value: -g.frame(in: .named("marketplace-detail-scroll")).minY)
+                                        }
+                                    }
+                                VStack(alignment: .leading, spacing: 16) {
+                                    let count = max(1, listing.photos.count)
+                                    TabView(selection: $photoIndex) {
+                                        ForEach(0..<count, id: \.self) { index in
+                                            PixelMarketplacePhoto(listing: listing, index: index).tag(index)
+                                        }
+                                    }.tabViewStyle(.page(indexDisplayMode: count > 1 ? .automatic : .never))
+                                        .frame(height: 292).clipShape(RoundedRectangle(cornerRadius: 21))
+                                    Text(listing.priceText).font(.system(size: 31, weight: .bold))
+                                    Text(listing.title).font(.title2.weight(.semibold))
+                                    Text(listing.condition.rawValue + " · " + listing.category.rawValue + (listing.sold ? " · Vendido" : ""))
+                                        .font(.subheadline).foregroundStyle(pixelMuted)
+                                    AccountCard {
+                                        HStack(spacing: 13) {
+                                            Avatar(initials: pixelProfileInitials(listing.sellerName), color: 0, size: 43)
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(listing.sellerName).font(.headline)
+                                                Text(listing.isOwn ? "Seu perfil" : "Vendedor de demonstração").font(.caption).foregroundStyle(pixelMuted)
+                                            }
+                                            Spacer()
+                                        }.padding(14)
+                                    }
+                                    Text("Sobre o produto").font(.headline)
+                                    Text(listing.description).font(.body).foregroundStyle(pixelMuted).fixedSize(horizontal: false, vertical: true)
+                                    VStack(alignment: .leading, spacing: 7) {
+                                        Text("Negocie diretamente pelo chat.").font(.subheadline.weight(.semibold))
+                                        Text("O Thried não processa pagamentos. Esta versão registra anúncios e mensagens apenas neste dispositivo.")
+                                            .font(.caption).foregroundStyle(pixelMuted)
+                                    }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                                        .background(accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
+                                    if listing.isOwn {
+                                        AccountCard {
+                                            Button { editDraft = listing } label: { AccountRow(title: "Editar anúncio", icon: .pencil) }.buttonStyle(.plain)
+                                            AccountDivider()
+                                            Button { store.setSold(listing.id, !listing.sold) } label: {
+                                                AccountRow(title: listing.sold ? "Disponibilizar novamente" : "Marcar como vendido", icon: .check)
+                                            }.buttonStyle(.plain)
+                                            AccountDivider()
+                                            Button { confirmDelete = true } label: { AccountRow(title: "Excluir anúncio", icon: .trash, color: .red) }.buttonStyle(.plain)
+                                        }
+                                    }
+                                }.padding(16)
                             }
-                        }.tabViewStyle(.page(indexDisplayMode: count > 1 ? .automatic : .never))
-                            .frame(height: 292).clipShape(RoundedRectangle(cornerRadius: 21))
-                        Text(listing.priceText).font(.system(size: 31, weight: .bold))
-                        Text(listing.title).font(.title2.weight(.semibold))
-                        Text(listing.condition.rawValue + " · " + listing.category.rawValue + (listing.sold ? " · Vendido" : ""))
-                            .font(.subheadline).foregroundStyle(pixelMuted)
-                        AccountCard {
-                            HStack(spacing: 13) {
-                                Avatar(initials: pixelProfileInitials(listing.sellerName), color: 0, size: 43)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(listing.sellerName).font(.headline)
-                                    Text(listing.isOwn ? "Seu perfil" : "Vendedor de demonstração").font(.caption).foregroundStyle(pixelMuted)
+                        }
+                        .coordinateSpace(name: "marketplace-detail-scroll")
+                        .scrollIndicators(.hidden)
+                        .scrollBounceBehavior(.always, axes: .vertical)
+                        .modifier(PixelAccountScrollTracking(offset: $detailOffset))
+                        VStack(spacing: 0) {
+                            Color.clear.frame(height: top + 8)
+                            AccountHeader(title: "Detalhes do anúncio", action: { dismiss() }) {
+                                if !listing.isOwn {
+                                    AccountCircleButton(icon: .heart, label: store.catalog.saved.contains(listing.id) ? "Remover dos salvos" : "Salvar anúncio",
+                                        foreground: store.catalog.saved.contains(listing.id) ? accent : pixelInk) { store.toggleSaved(listing.id) }
                                 }
-                                Spacer()
-                            }.padding(14)
-                        }
-                        Text("Sobre o produto").font(.headline)
-                        Text(listing.description).font(.body).foregroundStyle(pixelMuted).fixedSize(horizontal: false, vertical: true)
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text("Negocie diretamente pelo chat.").font(.subheadline.weight(.semibold))
-                            Text("O Thried não processa pagamentos. Esta versão registra anúncios e mensagens apenas neste dispositivo.")
-                                .font(.caption).foregroundStyle(pixelMuted)
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                            .background(accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
-                        if listing.isOwn {
-                            AccountCard {
-                                Button { editDraft = listing } label: { AccountRow(title: "Editar anúncio", icon: .pencil) }.buttonStyle(.plain)
-                                AccountDivider()
-                                Button { store.setSold(listing.id, !listing.sold) } label: {
-                                    AccountRow(title: listing.sold ? "Disponibilizar novamente" : "Marcar como vendido", icon: .check)
-                                }.buttonStyle(.plain)
-                                AccountDivider()
-                                Button { confirmDelete = true } label: { AccountRow(title: "Excluir anúncio", icon: .trash, color: .red) }.buttonStyle(.plain)
                             }
+                            .background { GeometryReader { g in Color.clear.preference(key: PixelMarketplaceHeaderHeightKey.self, value: g.size.height) } }
                         }
-                    }.padding(16)
-                }.scrollIndicators(.hidden)
+                        .background { PixelScrollHeaderBackdrop(offset: detailOffset) }
+                        .zIndex(1)
+                    }
+                    .onPreferenceChange(PixelMarketplaceHeaderHeightKey.self) { detailHeaderHeight = $0 }
+                    .ignoresSafeArea(.container, edges: .top)
+                }
                 if !listing.isOwn {
                     AccountPrimaryButton(title: listing.sold ? "Produto vendido" : "Conversar com vendedor", icon: .chat) {
                         if let id = model.marketplaceSellerConversation(id: listing.sellerID, name: listing.sellerName) { chatTarget = id }
@@ -335,6 +431,7 @@ private struct PixelMarketplaceDetails: View {
         }
         .background(pixelBackground.ignoresSafeArea(.container))
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .navigationDestination(item: $chatTarget) { id in ChatView(id: id) }
         .sheet(item: $editDraft) { listing in
             PixelMarketplaceEditor(listing: listing, editing: true) { draft in store.edit(draft) }

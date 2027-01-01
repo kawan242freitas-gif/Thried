@@ -40,6 +40,7 @@ struct PixelUnreadTabIcon:View {
     let accent:Color
     var hybridChats=false
     var systemName:String?=nil
+    var badgeInk:Color?=nil
     @Environment(\.colorScheme) private var scheme
     var body:some View {
         ZStack(alignment:.topTrailing){
@@ -54,15 +55,15 @@ struct PixelUnreadTabIcon:View {
                 }
             }else if count>0{
                 Text(pixelUnreadLabel(count)).font(.system(size:11,weight:.medium))
-                    .foregroundStyle(hybridChats ? Color.white:Color.black).monospacedDigit().padding(.horizontal,3)
+                    .foregroundStyle(badgeInk ?? (hybridChats ? Color.white:Color.black)).monospacedDigit().padding(.horizontal,3)
                     .frame(minWidth:20,minHeight:20)
                     .background(hybridChats ? Color(red:0.86,green:0.14,blue:0.23):accent,in:Capsule())
                     .offset(x:0,y:0)
             }
         }.frame(width:38,height:32)
     }
-    @MainActor static func image(asset:String,count:Int,dotOnly:Bool,accent:Color,scheme:ColorScheme,hybridChats:Bool=false,systemName:String?=nil)->Image{
-        let renderer=ImageRenderer(content:Self(asset:asset,count:count,dotOnly:dotOnly,accent:accent,hybridChats:hybridChats,systemName:systemName).environment(\.colorScheme,scheme))
+    @MainActor static func image(asset:String,count:Int,dotOnly:Bool,accent:Color,scheme:ColorScheme,hybridChats:Bool=false,systemName:String?=nil,badgeInk:Color?=nil)->Image{
+        let renderer=ImageRenderer(content:Self(asset:asset,count:count,dotOnly:dotOnly,accent:accent,hybridChats:hybridChats,systemName:systemName,badgeInk:badgeInk).environment(\.colorScheme,scheme))
         renderer.scale=3
         if let image=renderer.uiImage{return Image(uiImage:image.withRenderingMode(.alwaysOriginal)).renderingMode(.original)}
         return (systemName.map{Image(systemName:$0)} ?? Image(asset)).renderingMode(.template)
