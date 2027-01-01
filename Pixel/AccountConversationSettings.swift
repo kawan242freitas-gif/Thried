@@ -155,7 +155,7 @@ struct ChatTransferView:View{
 struct ChatExportView:View{
     @EnvironmentObject private var model:PixelStore
     @State private var choice:Conversation?
-    var body:some View{AccountPage("Escolher conversa",right:{EmptyView()}){AccountSectionLabel(title:"Contatos frequentes");rows(Array(model.conversations.filter{$0.locked != true}.prefix(5)));AccountSectionLabel(title:"Conversas recentes").padding(.top,26);rows(Array(model.conversations.filter{$0.locked != true}.dropFirst(5)))}.modifier(PixelAccountTabHidden()).sheet(item:$choice){chat in ChatExportOptions(chat:chat){_ in }.presentationDetents([.height(335),.large])}}
+    var body:some View{AccountPage("Escolher conversa",right:{EmptyView()}){AccountSectionLabel(title:"Contatos frequentes");rows(Array(model.conversations.filter{$0.locked != true}.prefix(5)));AccountSectionLabel(title:"Conversas recentes").padding(.top,26);rows(Array(model.conversations.filter{$0.locked != true}.dropFirst(5)))}.modifier(PixelAccountTabHidden()).pixelBottomSheet(item:$choice){chat in ChatExportOptions(chat:chat){_ in }.presentationDetents([.height(335),.large]).pixelBottomSheetLayout([.height(335),.large])}}
     private func rows(_ data:[Conversation])->some View{AccountCard{ForEach(data){chat in Button{choice=chat}label:{HStack(spacing:13){Avatar(initials:chat.initials,color:chat.color,size:56);VStack(alignment:.leading,spacing:4){Text(chat.title).font(.system(size:17,weight:.semibold));Text(chat.messages.last?.text ?? "Sem mensagens").lineLimit(2).font(.system(size:15)).foregroundStyle(pixelMuted)};Spacer();if let date=chat.messages.last?.date{Text(date.formatted(date:.omitted,time:.shortened)).font(.system(size:13)).foregroundStyle(pixelMuted)}}.padding(20).frame(minHeight:80)}.buttonStyle(.plain);if chat.id != data.last?.id{AccountDivider(leading:88)}}}}
 
 }
@@ -252,8 +252,7 @@ struct AccountReactionsView:View{
         .background(pixelBackground.ignoresSafeArea())
         .toolbar(.hidden,for:.navigationBar).toolbar(.hidden,for:.tabBar)
         .modifier(PixelAccountTabHidden())
-        .pixelAccountMorphMenu(expanded:$morphMenu,menuHeight:76){
-            PixelMorphMenuRow(title:"Redefinir reações"){
+        .pixelAccountResetMenu(expanded:$morphMenu){PixelMorphMenuRow(title:"Redefinir reações"){
                 morphMenu=false;saved="";selected=0
             }
         }

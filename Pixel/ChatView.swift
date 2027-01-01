@@ -789,7 +789,7 @@ private struct ChatContentView: View {
         .alert("Denúncia registrada localmente",isPresented:$reportComplete){Button("OK",role:.cancel){}}message:{Text("Este protótipo não envia denúncias nem contatos reais.")}
         .alert("Mensagem inválida",isPresented:$showError){Button("OK",role:.cancel){}}message:{Text("Digite até 4.000 caracteres.")}
         .alert(notice ?? "Recurso",isPresented:$showNotice){Button("OK",role:.cancel){}}message:{Text("Este recurso é uma prévia visual; ainda não está conectado.")}
-        .sheet(isPresented:$showDate) {
+        .pixelBottomSheet(isPresented:$showDate) {
             PixelNavigationStack {
                 ScrollView {
                     VStack {
@@ -802,7 +802,7 @@ private struct ChatContentView: View {
                 }.scrollIndicators(.hidden)
                 .navigationTitle("Pesquisar por data")
                 .toolbar{ToolbarItem(placement:.cancellationAction){Button("Fechar"){showDate=false}}}
-            }.presentationDetents([.medium,.large])
+            }.presentationDetents([.medium,.large]).pixelBottomSheetLayout([.medium,.large])
         }
     }
 
@@ -885,7 +885,7 @@ private struct ChatContentView: View {
 
     private func attachmentPresentations<V:View>(_ content:V)->some View{
         content
-        .sheet(isPresented:$showAttachmentGallery,onDismiss:{
+        .pixelBottomSheet(isPresented:$showAttachmentGallery,onDismiss:{
             if let asset=pendingAttachmentAsset{
                 if documentStep == .gallery { finishDocumentRoute() }
                 pendingAttachmentAsset=nil;selectAttachmentAsset(asset,fromGallery:true)
@@ -927,7 +927,7 @@ private struct ChatContentView: View {
             }.presentationDetents([.large])
         }
         .fullScreenCover(isPresented:$showPixAttachment){PixelNavigationStack{AccountPixKeyPreview()}}
-        .sheet(isPresented:$showDocumentAttachment,onDismiss:documentMenuDismissed){
+        .pixelBottomSheet(isPresented:$showDocumentAttachment,onDismiss:documentMenuDismissed){
             PixelChatDocumentMenu{choice in pendingDocumentChoice=choice}
         }
         .fileImporter(isPresented:$showDocumentImporter,allowedContentTypes:[.item],
@@ -936,7 +936,7 @@ private struct ChatContentView: View {
         .task(id:documentStep){await restoreDocumentGridIfNeeded()}
         .fullScreenCover(isPresented:$showDocumentPreview,onDismiss:{if !documentCommitted{documentPreview?.removeLocal()};documentPreview=nil;documentCommitted=false}){
             if let documentPreview{
-                PixelDocumentSendPreview(document:documentPreview,recipient:previewRecipient,accent:accent,sendInk:ChatColors.foreground(for:accentHex)){
+                PixelDocumentSendPreview(document:documentPreview,recipient:previewRecipient,accent:accent,sendInk:pixelAccentActionIconInk){
                     caption in
                     let sent=model.sendLocalAttachment(Message(text:String(caption.prefix(4000)),mine:true,kind:"document",documentMetadata:documentPreview),to:id)
                     if sent{documentCommitted=true;closeAttachments();showDocumentPreview=false}
@@ -958,7 +958,7 @@ private struct ChatContentView: View {
                 }
             }
         }
-        .sheet(isPresented:$showVoiceIntro,onDismiss:{
+        .pixelBottomSheet(isPresented:$showVoiceIntro,onDismiss:{
             if nextVoiceLanguage{nextVoiceLanguage=false;showVoiceLanguage=true}
             else{voiceTarget=nil}
         }) {
@@ -983,12 +983,12 @@ private struct ChatContentView: View {
             Button("Cancelar",role:.cancel){reportMessage=nil}
         }message:{Text("A denúncia será registrada somente no protótipo local. Nenhuma mensagem será enviada a terceiros.")}
         .alert("Mensagem denunciada localmente",isPresented:$reportMessageComplete){Button("OK",role:.cancel){}}
-        .sheet(item:$translationMessage){ message in
+        .pixelBottomSheet(item:$translationMessage){ message in
             PixelTranslationOptions(text:["document","file"].contains(message.kind ?? "") ? (pixelDocumentCaption(message) ?? ""):(message.text.isEmpty ? (message.transcript ?? ""):message.text)){ translated,language in
                 model.setMessageTranslation(translated,language:language,message:message.id,in:id)
             }
         }
-        .sheet(item:$stickerMessage){ message in
+        .pixelBottomSheet(item:$stickerMessage){ message in
             PixelStickerDetail(library:stickerLibrary,message:message,contact:chat?.title ?? "Conversa"){ asset in
                 sendStickerAsset(asset);stickerMessage=nil
             }
@@ -2377,11 +2377,11 @@ private struct ChatContentView: View {
                 .accessibilityHidden(inlineVoice.isActive)
             if inlineVoice.phase == .held{
                 PixelInlineVoiceHeldRow(recorder:inlineVoice,accent:accent,
-                    buttonInk:ChatColors.foreground(for:accentHex),microphoneSize:microphoneSize)
+                    buttonInk:pixelAccentActionIconInk,microphoneSize:microphoneSize)
                     .transition(.identity)
             }else if inlineVoice.showsPanel{
                 PixelInlineVoicePanel(recorder:inlineVoice,accent:accent,
-                    buttonInk:ChatColors.foreground(for:accentHex),onSend:{
+                    buttonInk:pixelAccentActionIconInk,onSend:{
                         inlineVoice.send(onSave:saveInlineVoice)
                     }).transition(.identity)
             }
@@ -2473,7 +2473,7 @@ private struct ChatContentView: View {
                 if empty{
                     GroupMicrophoneGlyph().frame(width:21,height:23)
                         .frame(width:chat?.group==true ? 40:44,height:chat?.group==true ? 40:44)
-                        .foregroundStyle(ChatColors.foreground(for:accentHex)).background(accent,in:Circle())
+                        .foregroundStyle(pixelAccentActionIconInk).background(accent,in:Circle())
                         .frame(minWidth:44,minHeight:44).accessibilityHidden(true)
                         .offset(y:!reduceMotion && inlineVoice.showsPanel ? -61:0)
                         .animation(reduceMotion || inlineVoice.isActive ? nil:.easeOut(duration:0.067),value:inlineVoice.isActive)
@@ -2482,7 +2482,7 @@ private struct ChatContentView: View {
                     Button{send()}label:{
                         Image(systemName:"arrow.up").font(.system(size:19,weight:.semibold))
                             .frame(width:chat?.group==true ? 40:44,height:chat?.group==true ? 40:44)
-                            .foregroundStyle(ChatColors.foreground(for:accentHex)).background(accent,in:Circle())
+                            .foregroundStyle(pixelAccentActionIconInk).background(accent,in:Circle())
                             .frame(minWidth:44,minHeight:44)
                     }.buttonStyle(.plain).accessibilityLabel("Enviar")
                 }
@@ -2804,7 +2804,7 @@ private struct ChatContentView: View {
     }
     private func photoPreview(_ data:Data)->some View{
         PixelPhotoSendPreview(data:data,highQuality:attachmentHD,recipient:previewRecipient,
-            accent:accent,sendInk:ChatColors.foreground(for:accentHex),hasLiveMotion:livePhotoDraft != nil,
+            accent:accent,sendInk:pixelAccentActionIconInk,hasLiveMotion:livePhotoDraft != nil,
             liveUnavailable:livePhotoUnavailable){photo,caption,preserveLive,highQuality,additional in
                 let motion=preserveLive ? livePhotoDraft:nil
                 let success:Bool
@@ -2825,7 +2825,7 @@ private struct ChatContentView: View {
     }
     private func videoPreview(_ movie:PixelVideoMedia)->some View{
         PixelChatVideoSendPreview(media:movie,videoNote:videoNoteDraft,recipient:previewRecipient,accent:accent,
-            sendInk:ChatColors.foreground(for:accentHex)){edited,caption in
+            sendInk:pixelAccentActionIconInk){edited,caption in
             if model.sendVideo(edited,text:caption,to:id,videoNote:videoNoteDraft){
                 if edited.id != movie.id{PixelVideoFiles.removeDraft(movie)}
                 savedVideoDraft=true;cameraReviewSent=true;showVideoDraft=false

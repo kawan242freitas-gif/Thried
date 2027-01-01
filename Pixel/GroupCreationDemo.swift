@@ -190,7 +190,6 @@ struct GroupDetailView: View {
     @State private var restrictedScreen=false
     @State private var lockSheet=false
     @State private var encryptionSheet=false
-    @State private var communityFlow=false
     @State private var listSheet=false
     @State private var clearSheet=false
     @State private var leaveSheet=false
@@ -381,24 +380,23 @@ struct GroupDetailView: View {
         }.padding(.horizontal,20)
     }
     private var detailSheets:some View{detailContent
-        .sheet(isPresented:$edit){editSheet}
+        .pixelBottomSheet(isPresented:$edit){editSheet}
         .sheet(isPresented:$descriptionSheet){GroupDescriptionEditor(initial:prefs.description ?? ""){value in setPrefs{$0.description=value}}}
         .sheet(isPresented:$addMembers){GroupAddMembersView(id:id)}
         .sheet(isPresented:$memberSheet){GroupMemberSearchView(id:id,onMember:{memberID in selectedMember=model.chat(memberID)})}
-        .sheet(item:$selectedMember){member in GroupMemberActionSheet(groupID:id,memberID:member.id,onChat:{chatRoute=$0},onDetails:{contactRoute=$0})}
+        .pixelBottomSheet(item:$selectedMember){member in GroupMemberActionSheet(groupID:id,memberID:member.id,onChat:{chatRoute=$0},onDetails:{contactRoute=$0})}
         .sheet(isPresented:$tagSheet){GroupMemberTagSheet(id:id)}
         .sheet(isPresented:$statusSheet){GroupStatusGallery(groupID:id)}
-        .sheet(isPresented:$savePhotosSheet){PixelConversationSavePhotosSheet(id:id)}
-        .sheet(isPresented:$lockSheet){LockChangeSheet(id:id,dismissBeforeAuth:true)}
+        .pixelBottomSheet(isPresented:$savePhotosSheet){PixelConversationSavePhotosSheet(id:id)}
+        .pixelBottomSheet(isPresented:$lockSheet){LockChangeSheet(id:id,dismissBeforeAuth:true)}
         .sheet(isPresented:$similarGroup){GroupCreationDemo(initialMembers:Set(prefs.members)){newID in DispatchQueue.main.asyncAfter(deadline:.now()+0.35){chatRoute=newID}}}
-         .sheet(isPresented:$exportSheet){GroupExportSheet(id:id)}
+         .pixelBottomSheet(isPresented:$exportSheet){GroupExportSheet(id:id)}
         .sheet(isPresented:$encryptionSheet){GroupEncryptionInfoSheet()}
-        .sheet(isPresented:$communityFlow){GroupAddToCommunityFlow(groupID:id)}
-        .sheet(isPresented:$listSheet){GroupListMembershipSheet(id:id)}
+        .pixelBottomSheet(isPresented:$listSheet){GroupListMembershipSheet(id:id)}
         .fullScreenCover(isPresented:$callCameraPreview){PixelCallCameraPreview(title:model.chat(id)?.title ?? "Grupo")}
-        .sheet(isPresented:$clearSheet){GroupClearSheet(id:id,onStorage:{clearSheet=false;DispatchQueue.main.asyncAfter(deadline:.now()+0.3){storageScreen=true}},onClear:{clearSheet=false;DispatchQueue.main.asyncAfter(deadline:.now()+0.3){clearConfirm=true}})}
-        .sheet(isPresented:$leaveSheet){GroupLeaveSheet(id:id)}
-        .sheet(isPresented:$reportSheet){GroupReportSheet(id:id)}
+        .pixelBottomSheet(isPresented:$clearSheet){GroupClearSheet(id:id,onStorage:{clearSheet=false;DispatchQueue.main.asyncAfter(deadline:.now()+0.3){storageScreen=true}},onClear:{clearSheet=false;DispatchQueue.main.asyncAfter(deadline:.now()+0.3){clearConfirm=true}})}
+        .pixelBottomSheet(isPresented:$leaveSheet){GroupLeaveSheet(id:id)}
+        .pixelBottomSheet(isPresented:$reportSheet){GroupReportSheet(id:id)}
     }
     private var detailRoutes:some View{detailSheets
         .navigationDestination(isPresented:$invite){GroupInviteView(id:id).modifier(PixelGroupTabHidden())}
@@ -546,10 +544,6 @@ struct GroupDetailView: View {
                 Button{encryptionSheet=true}label:{GroupInfoPNGRow(title:"Criptografia",asset:"GroupPNGLock",subtitle:"Não configurada nesta versão local. Saiba mais")}.buttonStyle(.plain)
             }
             AccountCard{
-                if chat?.communityID == nil{
-                    Button{communityFlow=true}label:{groupRow("Adicionar grupo a comunidade",symbol:"GroupPNGCommunity",subtitle:"Reúna pessoas em grupos de assuntos específicos.")}.buttonStyle(.plain)
-                    AccountDivider(leading:60)
-                }
                 Button{similarGroup=true}label:{groupRow("Criar um grupo semelhante",symbol:"GroupPNGSimilar",subtitle:"Comece com os mesmos membros. Você poderá adicionar ou remover os membros.")}.buttonStyle(.plain)
             }
             AccountCard{
@@ -612,7 +606,6 @@ struct GroupDetailView: View {
             menuRow("Editar descrição",symbol:"square.and.pencil"){openDescription()}
             menuRow("Exportar conversa",symbol:"square.and.arrow.up"){if prefs.restricted==true{notice="Exportação bloqueada pela conversa restrita";noticeOpen=true}else{exportSheet=true}}
             menuRow("Criar um grupo\nsemelhante",symbol:"person.2.badge.plus"){similarGroup=true}
-            menuRow("Adicionar à\ncomunidade",symbol:"plus.circle"){communityFlow=true}
         }.padding(.horizontal,16).padding(.vertical,10)
             
     }
@@ -676,7 +669,7 @@ struct GroupDetailView: View {
 
                 }.padding(16)
             }.scrollIndicators(.hidden)
-        }.background(accountSheetBackground).presentationDetents([.medium,.large]).presentationCornerRadius(38)
+        }.background(accountSheetBackground).presentationDetents([.medium,.large]).pixelBottomSheetLayout([.medium,.large]).presentationCornerRadius(38)
             .sheet(isPresented:$editPhoto){GroupPhotoLibrary(title:"Adicionar foto do grupo"){data in draftPhoto=data}}
     }
 }

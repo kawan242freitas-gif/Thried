@@ -121,12 +121,12 @@ struct PixelStickerDetail:View {
             }.padding(.horizontal,16).padding(.top,4)
             Spacer(minLength:0)
         }.padding(.top,16).background(accountSheetBackground)
-            .presentationDetents([.height(495),.large]).presentationCornerRadius(36).presentationDragIndicator(.hidden)
+            .presentationDetents([.height(495),.large]).pixelBottomSheetLayout([.height(495),.large], radius: 36, grabber: false).presentationCornerRadius(36).presentationDragIndicator(.hidden)
             .onDisappear{player?.stop()}
             .fullScreenCover(item:$editor){route in
                 PixelStickerEditor(library:library,contact:contact,initial:route == .edit ? (message.photoJPEG ?? PixelStickerArtwork.demoData()):nil,initialAudio:route == .edit ? message.recordedAudio:nil,initialDuration:route == .edit ? message.duration:nil,onSend:onSend)
             }
-            .sheet(isPresented:$pack){PixelStickerPackView(library:library,contact:contact,onSend:onSend)}
+            .pixelBottomSheet(isPresented:$pack){PixelStickerPackView(library:library,contact:contact,onSend:onSend)}
     }
     private func stickerRow(_ title:String,icon:String,action:@escaping()->Void)->some View{
         Button(action:action){
@@ -164,7 +164,7 @@ struct PixelStickerPackView:View {
                 }.padding(.horizontal,16).padding(.bottom,20)
             }.scrollIndicators(.hidden)
         }.padding(.top,15).background(accountSheetBackground)
-            .presentationDetents([.medium,.large]).presentationCornerRadius(34)
+            .presentationDetents([.medium,.large]).pixelBottomSheetLayout([.medium,.large], radius: 34).presentationCornerRadius(34)
             .fullScreenCover(isPresented:$create){PixelStickerEditor(library:library,contact:contact,initial:nil,onSend:onSend)}
     }
     private func grid(_ assets:[PixelStickerAsset])->some View{
@@ -344,8 +344,8 @@ struct PixelStickerEditor:View {
             }
             .fullScreenCover(isPresented:$camera){PixelCameraCapture(onPhoto:{image=$0})}
             .sheet(isPresented:$overlayPicker){overlaySheet}
-            .sheet(isPresented:$audioEditor){PixelVoiceRecorderSheet{data,seconds in audio=data;duration=seconds}}
-            .sheet(isPresented:$packPicker){packSheet}
+            .pixelBottomSheet(isPresented:$audioEditor){PixelVoiceRecorderSheet{data,seconds in audio=data;duration=seconds}}
+            .pixelBottomSheet(isPresented:$packPicker){packSheet}
             .alert("Texto da figurinha",isPresented:$textEditor){TextField("Texto",text:$caption);Button("Concluir"){};Button("Cancelar",role:.cancel){}}
             .alert("Novo pacote",isPresented:$namePack){TextField("Nome",text:$packName);Button("Criar"){if commit(pack:packName,favorite:false) != nil{saved=true}else{error=true}};Button("Cancelar",role:.cancel){}}
             .alert("Não foi possível salvar a figurinha",isPresented:$error){Button("OK",role:.cancel){}}
@@ -434,7 +434,7 @@ struct PixelStickerEditor:View {
                 }
             }
             Spacer()
-        }.padding(16).padding(.top,5).background(accountSheetBackground).presentationDetents([.medium,.large]).presentationCornerRadius(34)
+        }.padding(16).padding(.top,5).background(accountSheetBackground).presentationDetents([.medium,.large]).pixelBottomSheetLayout([.medium,.large], radius: 34).presentationCornerRadius(34)
     }
     private func saveToPack(_ name:String,favorite:Bool){packPicker=false;if commit(pack:name,favorite:favorite) != nil{saved=true}else{error=true}}
     @MainActor private func commit(pack:String,favorite:Bool)->PixelStickerAsset?{

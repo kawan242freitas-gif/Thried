@@ -72,7 +72,7 @@ struct GroupExportSheet:View{
                 ShareLink(item:exportText(include:[])){AccountRow(title:"Sem mídia",icon:.document,arrow:false)}.buttonStyle(.plain)
             }.padding(.horizontal,16)}
             Spacer(minLength:10)
-        }.background(accountSheetBackground).presentationDetents([.height(340),.large]).presentationCornerRadius(38).presentationDragIndicator(.hidden)
+        }.background(accountSheetBackground).presentationDetents([.height(340),.large]).pixelBottomSheetLayout([.height(340),.large], grabber: false).presentationCornerRadius(38).presentationDragIndicator(.hidden)
         .sheet(isPresented:$selectedMedia){
             VStack(spacing:12){
                 GroupSheetHeader(title:"Selecionar mídia",close:{selectedMedia=false})
@@ -99,7 +99,7 @@ struct GroupClearSheet:View{
                 Button(action:onClear){AccountRow(title:"Limpar todas as mensagens",icon:.trash,value:size,arrow:false,color:.red)}.buttonStyle(.plain)
             }.padding(.horizontal,16)
             Spacer(minLength:10)
-        }.background(accountSheetBackground).presentationDetents([.height(220),.medium]).presentationCornerRadius(38).presentationDragIndicator(.hidden)
+        }.background(accountSheetBackground).presentationDetents([.height(220),.medium]).pixelBottomSheetLayout([.height(220),.medium], grabber: false).presentationCornerRadius(38).presentationDragIndicator(.hidden)
     }
 }
 struct GroupLeaveSheet:View{
@@ -128,7 +128,7 @@ struct GroupLeaveSheet:View{
                     }
                 }.padding(.horizontal,16).padding(.bottom,20)
             }.scrollIndicators(.hidden)
-        }.background(accountSheetBackground).presentationDetents([.height(500),.large]).presentationCornerRadius(38).presentationDragIndicator(.hidden)
+        }.background(accountSheetBackground).presentationDetents([.height(500),.large]).pixelBottomSheetLayout([.height(500),.large], grabber: false).presentationCornerRadius(38).presentationDragIndicator(.hidden)
         .confirmationDialog("Sair e apagar a conversa neste dispositivo?",isPresented:$confirmDelete,titleVisibility:.visible){Button("Sair e apagar",role:.destructive){leave(delete:true)};Button("Cancelar",role:.cancel){}}
     }
 }
@@ -151,7 +151,7 @@ struct GroupReportSheet:View{
                 }label:{AccountRow(title:"Denunciar",icon:.help,arrow:false,color:.red)}.buttonStyle(.plain)
             }.padding(.horizontal,16)
             Spacer(minLength:10)
-        }.background(accountSheetBackground).presentationDetents([.height(380),.large]).presentationCornerRadius(38).presentationDragIndicator(.hidden)
+        }.background(accountSheetBackground).presentationDetents([.height(380),.large]).pixelBottomSheetLayout([.height(380),.large], grabber: false).presentationCornerRadius(38).presentationDragIndicator(.hidden)
         .confirmationDialog("Denunciar e apagar a conversa local?",isPresented:$confirm,titleVisibility:.visible){Button("Denunciar e sair",role:.destructive){recordLocalGroupReport(id);model.deleteConversation(id);dismiss()};Button("Cancelar",role:.cancel){}}
         .alert("Denúncia registrada localmente",isPresented:$complete){Button("OK"){dismiss()}}message:{Text("Nenhum conteúdo foi compartilhado.")}
     }

@@ -45,7 +45,7 @@ struct PixelCameraShareFlow:View{
                     showDestinations=true
                 }label:{
                     Image(systemName:"checkmark").font(.system(size:22,weight:.semibold))
-                        .foregroundStyle(ChatColors.foreground(for:accentHex))
+                        .foregroundStyle(pixelAccentActionIconInk)
                         .frame(width:44,height:44).background(accent,in:Circle())
                         .contentShape(Circle())
                 }.buttonStyle(.plain).accessibilityLabel("Escolher destinatários")
@@ -217,7 +217,7 @@ struct PixelMediaDestinationSheet:View{
                         Text("Salvar localmente").font(.caption).foregroundStyle(pixelMuted)
                     }
                     Spacer()
-                    PixelRoundButton(icon:"paperplane.fill",size:44,glyph:21,color:.black,tint:accent,label:"Salvar nos destinos selecionados"){
+                    PixelRoundButton(icon:"paperplane.fill",size:44,glyph:21,color:pixelAccentActionIconInk,tint:accent,label:"Salvar nos destinos selecionados"){
                         confirm()
                     }
                 }.padding(.horizontal,20).padding(.vertical,10)

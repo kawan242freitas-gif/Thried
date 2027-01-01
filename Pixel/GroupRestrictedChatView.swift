@@ -78,7 +78,7 @@ struct GroupRestrictedChatView:View {
         }.onAppear{
             if !introSeen {showIntro=true}
         }
-        .sheet(isPresented:$showIntro,onDismiss:{introSeen=true}){
+        .pixelBottomSheet(isPresented:$showIntro,onDismiss:{introSeen=true}){
             GroupRestrictedIntroSheet()
         }
     }
@@ -204,7 +204,7 @@ private struct GroupRestrictedIntroSheet:View{
                 }.buttonStyle(.plain)
             }.padding(.horizontal,20).padding(.vertical,14)
         }.background(accountSheetBackground.ignoresSafeArea())
-            .presentationDetents([.height(590),.large])
+            .presentationDetents([.height(590),.large]).pixelBottomSheetLayout([.height(590),.large], grabber: false)
             .presentationDragIndicator(.hidden)
             .presentationCornerRadius(38)
             .alert("Sobre a conversa restrita",isPresented:$showMore){

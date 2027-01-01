@@ -127,7 +127,7 @@ struct PixelFeedbackView:View{
             guard !Task.isCancelled,shakeConfirmation==signal else{return}
             withAnimation(reduceMotion ? nil:.easeInOut(duration:0.18)){shakeConfirmation=nil}
         }
-        .sheet(isPresented:$intro,onDismiss:{introSeen=true}){
+        .pixelBottomSheet(isPresented:$intro,onDismiss:{introSeen=true}){
             PixelFeedbackIntro{introSeen=true;intro=false}
         }
         .sheet(isPresented:$help){PixelNavigationStack{AccountHelpDetail(title:"Central de ajuda")}}
@@ -264,7 +264,7 @@ private struct PixelFeedbackIntro:View{
             PixelRoundButton(icon:"xmark",label:"Fechar"){dismiss()}
                 .padding(.horizontal,16).padding(.top,16)
         }.background(accountSheetBackground)
-            .presentationDetents([.height(560),.large]).presentationCornerRadius(38).presentationDragIndicator(.hidden)
+            .presentationDetents([.height(560),.large]).pixelBottomSheetLayout([.height(560),.large], grabber: false).presentationCornerRadius(38).presentationDragIndicator(.hidden)
     }
     private func explanation(compact:Bool)->some View{
         VStack(spacing:compact ? 12:24){

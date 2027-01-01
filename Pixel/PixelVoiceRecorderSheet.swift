@@ -56,7 +56,7 @@ struct PixelVoiceRecorderSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(accountSheetBackground)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large]).pixelBottomSheetLayout([.medium, .large], grabber: false)
         .presentationCornerRadius(38)
         .presentationDragIndicator(.hidden)
         .onAppear {

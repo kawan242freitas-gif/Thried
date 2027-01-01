@@ -73,6 +73,21 @@ jobs:
         run: |
           swiftc Pixel/PixelThemeCollection.swift tests/ThemeCollectionSmoke.swift -o /tmp/thried-theme-tests
           /tmp/thried-theme-tests
+      - name: Testar alturas e gestos dos menus inferiores
+        run: |
+          swiftc Pixel/PixelBottomSheetGeometry.swift tests/BottomSheetGeometrySmoke.swift -o /tmp/thried-bottomsheet-tests
+          /tmp/thried-bottomsheet-tests
+      - name: Testar padrao de icones de acao
+        run: python3 tests/AccentIconPolicySmoke.py
+      - name: Testar painel de emojis e cabecalho de tema
+        run: python3 tests/EmojiOverlaySmoke.py
+      - name: Testar altura dos menus de redefinicao
+        run: python3 tests/ResetMenuHeightSmoke.py
+      - name: Testar Marketplace local
+        run: |
+          python3 tests/MarketplaceIntegrationSmoke.py
+          swiftc Pixel/PixelMarketplaceCatalog.swift tests/MarketplaceCatalogSmoke.swift -o /tmp/thried-marketplace-tests
+          /tmp/thried-marketplace-tests
       - name: Compilar IPA para aparelho fisico
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"

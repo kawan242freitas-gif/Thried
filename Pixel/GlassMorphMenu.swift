@@ -196,6 +196,7 @@ struct PixelMorphMenuRow:View{
 private struct PixelAccountMorphOverlay<MenuContent:View>:ViewModifier{
     @Binding var expanded:Bool
     let menuHeight:CGFloat
+    let menuVerticalPadding:CGFloat
     @ViewBuilder var menuContent:()->MenuContent
     func body(content:Content)->some View{
         content.overlayPreferenceValue(PixelAccountMorphAnchorKey.self){anchor in
@@ -220,7 +221,7 @@ private struct PixelAccountMorphOverlay<MenuContent:View>:ViewModifier{
                             menuHeight:min(menuHeight,availableHeight),
                             anchor:.topTrailing,glyph:24){
                             ScrollView{
-                                VStack(spacing:0){menuContent()}.padding(.vertical,7)
+                                VStack(spacing:0){menuContent()}.padding(.vertical,menuVerticalPadding)
                             }.scrollIndicators(.hidden)
                         }
                         .padding(.top,top).padding(.trailing,trailing)
@@ -236,6 +237,16 @@ private struct PixelAccountMorphOverlay<MenuContent:View>:ViewModifier{
 extension View{
     func pixelAccountMorphMenu<MenuContent:View>(expanded:Binding<Bool>,menuHeight:CGFloat=76,
         @ViewBuilder content:@escaping()->MenuContent)->some View{
-        modifier(PixelAccountMorphOverlay(expanded:expanded,menuHeight:menuHeight,menuContent:content))
+        modifier(PixelAccountMorphOverlay(expanded:expanded,menuHeight:menuHeight,menuVerticalPadding:7,menuContent:content))
+    }
+}
+
+extension View {
+    // Reset menus have one action. Retain the original 260pt width and
+    // 51pt minimum tap target; remove only surplus vertical space.
+    func pixelAccountResetMenu<MenuContent: View>(expanded: Binding<Bool>, multiline: Bool = false,
+        @ViewBuilder content: @escaping () -> MenuContent) -> some View {
+        modifier(PixelAccountMorphOverlay(expanded: expanded, menuHeight: multiline ? 70 : 58,
+                                        menuVerticalPadding: 3, menuContent: content))
     }
 }

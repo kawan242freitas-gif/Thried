@@ -46,7 +46,7 @@ struct EditProfileView: View {
             }.padding(.top,24).padding(.bottom,18)
         }
         .onAppear{migrateProfileRecado(model)}
-        .sheet(isPresented:$photo){ProfilePhotoOptions()}
+        .pixelBottomSheet(isPresented:$photo){ProfilePhotoOptions()}
         .sheet(isPresented:$nameSheet){ProfileNameSheet()}
         .sheet(isPresented:$recado){AccountMoodSheet()}
         .sheet(isPresented:$phone){ProfilePhoneChangeSheet()}

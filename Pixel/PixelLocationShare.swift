@@ -593,8 +593,8 @@ struct PixelLocationShareSheet:View {
                 Button(action:shareLiveSimulation){
                     ZStack{
                         Circle().fill(accent)
-                        if mapSnapshotter.working{ProgressView().tint(.black)}
-                        else{Image(systemName:"paperplane.fill").rotationEffect(.degrees(45)).font(.system(size:20,weight:.semibold)).foregroundStyle(.black)}
+                        if mapSnapshotter.working{ProgressView().tint(pixelAccentActionIconInk)}
+                        else{Image(systemName:"paperplane.fill").rotationEffect(.degrees(45)).font(.system(size:20,weight:.semibold)).foregroundStyle(pixelAccentActionIconInk)}
                     }.frame(width:40,height:40)
                 }.buttonStyle(.plain).disabled(session.fix==nil || mapSnapshotter.working)
                     .accessibilityLabel("Registrar compartilhamento local")

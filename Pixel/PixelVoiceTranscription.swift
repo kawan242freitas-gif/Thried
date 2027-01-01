@@ -106,7 +106,7 @@ struct PixelVoiceTranscriptIntro:View {
             AccountPrimaryButton(title:"Escolher idioma"){onChoose()}.padding(.horizontal,16)
             Spacer(minLength:0)
         }.padding(.top,14).background(accountSheetBackground)
-            .presentationDetents([.height(455),.large]).presentationCornerRadius(36).presentationDragIndicator(.hidden)
+            .presentationDetents([.height(455),.large]).pixelBottomSheetLayout([.height(455),.large], radius: 36, grabber: false).presentationCornerRadius(36).presentationDragIndicator(.hidden)
             .alert("Transcrição no dispositivo",isPresented:$more){Button("OK",role:.cancel){}}message:{Text("O Pixel não envia o áudio a um serviço remoto. A transcrição poderá conter erros e depende do idioma disponível no iPhone.")}
     }
 }

@@ -365,8 +365,7 @@ struct GroupChatThemeView: View {
                     }
                 }.padding(.top,26)
             }
-        }.pixelAccountMorphMenu(expanded:$morphMenu){
-            PixelMorphMenuRow(title:"Redefinir tema"){
+        }.pixelAccountResetMenu(expanded:$morphMenu){PixelMorphMenuRow(title:"Redefinir tema"){
                 morphMenu=false
                 modifyGroupTheme(model,id:id){$0.themeBubble=nil;$0.themeWallpaper=nil;$0.themeBrightness=nil;$0.themePattern=nil;$0.themePhoto=nil}
             }
@@ -426,8 +425,7 @@ private struct GroupWallpaperThemeView: View {
             }
             AccountNote(text:"Somente você pode ver esse tema.",centered:true).padding(.top,12)
         }
-        .pixelAccountMorphMenu(expanded:$morphMenu,menuHeight:90){
-            PixelMorphMenuRow(title:"Redefinir papel de parede"){
+        .pixelAccountResetMenu(expanded:$morphMenu,multiline:true){PixelMorphMenuRow(title:"Redefinir papel de parede"){
                 morphMenu=false
                 modifyGroupTheme(model,id:id){$0.themeWallpaper=nil;$0.themePhoto=nil;$0.themePattern=nil;$0.themeBrightness=nil}
             }

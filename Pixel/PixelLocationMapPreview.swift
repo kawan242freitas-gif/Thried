@@ -225,7 +225,7 @@ struct PixelStaticLocationDetails:View{
                     HStack(spacing:0){
                         Button{openActions()}label:{
                             Image(systemName:"car.fill").font(.system(size:22))
-                                .foregroundStyle(.black).frame(width:44,height:49)
+                                .foregroundStyle(pixelAccentActionIconInk).frame(width:44,height:49)
                                 .background(accent)
                         }.buttonStyle(.plain).accessibilityLabel("Abrir opções de navegação")
                         Text(senderName).font(.system(size:16)).lineLimit(2)

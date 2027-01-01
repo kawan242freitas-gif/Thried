@@ -43,7 +43,7 @@ struct UnknownSenderPanel:View {
         .background(accountSheetBackground,in:RoundedRectangle(cornerRadius:24,style:.continuous))
         .clipShape(RoundedRectangle(cornerRadius:24,style:.continuous))
         .overlay{RoundedRectangle(cornerRadius:24,style:.continuous).strokeBorder(pixelInk.opacity(0.08),lineWidth:0.7).allowsHitTesting(false)}
-        .sheet(isPresented:$safetyInfo){
+        .pixelBottomSheet(isPresented:$safetyInfo){
             safetyInformation
         }
     }
@@ -82,7 +82,7 @@ struct UnknownSenderPanel:View {
                     Text("Demonstração local: este número e as mensagens são fictícios. Nenhuma conta foi verificada e nenhuma mensagem será enviada a terceiros.").font(.footnote).foregroundStyle(pixelMuted)
                 }.padding(20)}.scrollIndicators(.hidden)
                 AccountPrimaryButton(title:"OK"){safetyInfo=false}.padding(.horizontal,16).padding(.bottom,16)
-            }.background(accountSheetBackground).presentationDetents([.medium,.large]).presentationCornerRadius(36).presentationDragIndicator(.hidden)
+            }.background(accountSheetBackground).presentationDetents([.medium,.large]).pixelBottomSheetLayout([.medium,.large], radius: 36, grabber: false).presentationCornerRadius(36).presentationDragIndicator(.hidden)
     }
     private func action(_ title:String,color:Color,_ action:@escaping()->Void)->some View{
         Button(action:action){Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(color).multilineTextAlignment(.center).padding(.horizontal,7).padding(.vertical,8).frame(maxWidth:.infinity,minHeight:44).background(pixelSurface(0.19),in:Capsule())}

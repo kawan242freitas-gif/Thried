@@ -135,8 +135,17 @@ struct PixelChatPhotoViewer:View{
             }.ignoresSafeArea(.container)
         }
         .ignoresSafeArea(.keyboard,edges:.bottom)
+        .overlay {
+            if showEmoji, let current {
+                PixelEmojiInlineOverlay(current: current.parent.reaction ?? "", onClose: closeEmojiPicker) { emoji in
+                    model.toggleReaction(emoji, message: current.parent.id, in: chatID)
+                }
+                .transition(.move(edge: .bottom))
+                .zIndex(20)
+            }
+        }
         .preferredColorScheme(.dark)
-        .onChange(of:selected){_,_ in stopLive();menuOpen=false;showQuickReactions=false;reactionDetailsTarget=nil;closeReply()}
+        .onChange(of:selected){_,_ in stopLive();menuOpen=false;showQuickReactions=false;showEmoji=false;reactionDetailsTarget=nil;closeReply()}
         .onReceive(NotificationCenter.default.publisher(for:UIResponder.keyboardWillChangeFrameNotification)){updateReplyKeyboard($0)}
         .onReceive(NotificationCenter.default.publisher(for:UIResponder.keyboardWillHideNotification)){notification in
             withAnimation(reduceMotion ? nil:.easeInOut(duration:keyboardDuration(notification))){replyKeyboardOverlap=0}
@@ -152,13 +161,6 @@ struct PixelChatPhotoViewer:View{
             if let current{GroupMediaForwardSheet(groupID:chatID,messages:[current.display]){success in if success{forward=false}}}
         }
         .sheet(item:$share){payload in PixelChatActivitySheet(payload:payload)}
-        .sheet(isPresented:$showEmoji){
-            if let current{
-                PixelEmojiPicker(current:current.parent.reaction ?? ""){emoji in
-                    model.toggleReaction(emoji,message:current.parent.id,in:chatID);showEmoji=false
-                }
-            }
-        }
         .sheet(isPresented:$showEdit){
             if let current,let data=current.display.photoJPEG{
                 PixelViewerPhotoEditor(data:data){edited in
@@ -166,7 +168,7 @@ struct PixelChatPhotoViewer:View{
                 }
             }
         }
-        .sheet(item:$voiceReplyTarget){target in
+        .pixelBottomSheet(item:$voiceReplyTarget){target in
             PixelVoiceRecorderSheet{data,duration in
                 if !model.sendRecording(data,duration:duration,to:chatID,replyingTo:target){notice="Não foi possível salvar a resposta de voz."}
             }
@@ -416,7 +418,7 @@ struct PixelChatPhotoViewer:View{
                     }
                 }label:{
                     Image(systemName:hasText ? "arrow.up":"mic.fill")
-                        .font(.system(size:20,weight:.medium)).foregroundStyle(.black)
+                        .font(.system(size:20,weight:.medium)).foregroundStyle(pixelAccentActionIconInk)
                         .frame(width:40,height:40).background(accent,in:Circle())
                         .frame(minWidth:44,minHeight:44)
                 }.buttonStyle(.plain).accessibilityLabel(hasText ? "Enviar resposta":"Gravar resposta de voz")
@@ -436,8 +438,7 @@ struct PixelChatPhotoViewer:View{
                 }.buttonStyle(.plain).accessibilityLabel("Reagir "+emoji)
             }
             Button{
-                withAnimation(viewerMotion){showQuickReactions=false}
-                showEmoji=true
+                withAnimation(viewerMotion){showQuickReactions=false;showEmoji=true}
             }label:{
                 Image(systemName:"plus").font(.system(size:22,weight:.medium)).foregroundStyle(.white.opacity(0.72))
                     .frame(width:35,height:35).background(.white.opacity(0.15),in:Circle())
@@ -447,6 +448,7 @@ struct PixelChatPhotoViewer:View{
             .pixelGlass(Capsule(),interactive:true)
             .accessibilityElement(children:.contain)
     }
+    private func closeEmojiPicker(){withAnimation(viewerMotion){showEmoji=false}}
     private func applyReaction(_ emoji:String,entry:PixelViewerMedia){
         withAnimation(viewerMotion){
             model.toggleReaction(emoji,message:entry.parent.id,in:chatID)
@@ -461,8 +463,7 @@ struct PixelChatPhotoViewer:View{
         return PixelMessageReactionDetails(reaction:live?.reaction,previous:target.reaction ?? "",
             initials:pixelProfileInitials(model.profile.name),profilePhoto:model.profile.photoJPEG,avatarIndex:avatarIndex,
             onOpenPicker:{
-                withAnimation(viewerMotion){reactionDetailsTarget=nil}
-                showEmoji=true
+                withAnimation(viewerMotion){reactionDetailsTarget=nil;showEmoji=true}
             },
             onRemove:{if let reaction=live?.reaction{withAnimation(viewerMotion){model.toggleReaction(reaction,message:target.id,in:chatID)}}},
             onRestore:{if live?.reaction==nil,let previous=target.reaction{withAnimation(viewerMotion){model.toggleReaction(previous,message:target.id,in:chatID)}}},

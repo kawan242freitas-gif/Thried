@@ -284,17 +284,18 @@ struct PixelChatPhotoGallery:View {
     var expand:(()->Void)?=nil
     @State private var albums=false
     @State private var detent:PresentationDetent = .fraction(0.60)
+    @Environment(\.pixelBottomSheetLevel) private var hostedDetent
     @State private var month:String?
     @State private var monthTask:Task<Void,Never>?
     @Environment(\.scenePhase) private var scenePhase
-    private var large:Bool{inlineInset == nil ? detent == .large:inlineFull}
+    private var large:Bool{inlineInset == nil ? (hostedDetent.map { $0 == .large } ?? (detent == .large)):inlineFull}
     private let columns=Array(repeating:GridItem(.flexible(),spacing:2),count:4)
     var body:some View {
         Group {
             if inlineInset != nil { galleryBody }
             else {
                 galleryBody
-                    .presentationDetents([.fraction(0.60),.large],selection:$detent)
+                    .presentationDetents([.fraction(0.60),.large],selection:$detent).pixelBottomSheetLayout([.fraction(0.60),.large], radius: 34, grabber: false, style: .background)
                     .presentationDragIndicator(.hidden)
                     .presentationCornerRadius(34)
                     .presentationContentInteraction(.scrolls)
@@ -489,7 +490,7 @@ struct PixelCameraPhotoGallery:View{
                         Spacer()
                         Button{onSelect(selected)}label:{
                             Image(systemName:"arrow.right").font(.system(size:19,weight:.semibold))
-                                .foregroundStyle(.black).frame(width:44,height:44).background(accent,in:Circle())
+                                .foregroundStyle(pixelAccentActionIconInk).frame(width:44,height:44).background(accent,in:Circle())
                         }.buttonStyle(.plain).disabled(selected.isEmpty).opacity(selected.isEmpty ? 0.45:1).accessibilityLabel("Continuar com mídias selecionadas")
                     }.padding(.horizontal,16).padding(.vertical,7).background(.black)
                 }
@@ -989,8 +990,8 @@ struct PixelChatDocumentMenu:View{
             }.background(attachmentButton,in:RoundedRectangle(cornerRadius:22))
             Spacer(minLength:0)
         }.padding(.horizontal,16).background(attachmentSurface)
-            .presentationDetents([.height(258)])
-            .presentationBackground(attachmentSurface)
+            .presentationDetents([.height(258)]).pixelBottomSheetLayout([.height(258)], radius: 34, grabber: false, style: .attachment)
+            .pixelNativeSheetBackground(attachmentSurface)
             .presentationCornerRadius(34).presentationDragIndicator(.hidden)
     }
     private func item(_ title:String,_ icon:String,_ choice:PixelChatDocumentChoice)->some View{

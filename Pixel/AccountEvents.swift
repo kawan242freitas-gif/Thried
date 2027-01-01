@@ -26,7 +26,7 @@ struct AccountEventsView:View {
     private var eventsHeader:some View {
         VStack(spacing:0){
             AccountHeader(title:"Eventos",action:{dismiss()}){
-                AccountCircleButton(icon:.plus,label:"Criar evento",tint:pixelGreen,foreground:.black){create=true}
+                AccountCircleButton(icon:.plus,label:"Criar evento",tint:pixelGreen,foreground:pixelAccentActionIconInk){create=true}
             }
             ScrollView(.horizontal){
                 HStack(spacing:8){

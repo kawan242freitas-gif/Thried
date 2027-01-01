@@ -273,7 +273,7 @@ struct UpdatesView: View {
                 // the status bar to the navigation row, never the large title.
                 HStack {
                     if selecting {
-                        PixelRoundButton(icon:"checkmark",color:.black,tint:pixelGreen,label:"Concluir seleção"){selecting=false;selected.removeAll()}
+                        PixelRoundButton(icon:"checkmark",color:pixelAccentActionIconInk,tint:pixelGreen,label:"Concluir seleção"){selecting=false;selected.removeAll()}
                     }else{
                         Color.clear.frame(width:44,height:44).accessibilityHidden(true)
                     }
@@ -404,7 +404,7 @@ struct UpdatesView: View {
                 Button{modal = .gallery}label:{
                     Circle().fill(pixelGreen)
                         .frame(width:21,height:21)
-                        .overlay{PixelControlGlyph(name:"plus",size:13,color:.black)}
+                        .overlay{PixelControlGlyph(name:"plus",size:13,color:pixelAccentActionIconInk)}
                         .padding(1.5)
                         .background(Color.black.opacity(0.90),in:Circle())
                         .frame(width:44,height:44)
@@ -449,7 +449,7 @@ struct UpdatesView: View {
                 OwnStatusAvatar(size:58)
                 Circle().fill(pixelGreen)
                     .frame(width:18,height:18)
-                    .overlay { Image(systemName:"plus").font(.system(size:10,weight:.bold)).foregroundStyle(.black) }
+                    .overlay { Image(systemName:"plus").font(.system(size:10,weight:.bold)).foregroundStyle(pixelAccentActionIconInk) }
                     .overlay { Circle().strokeBorder(pixelSurface(0.14),lineWidth:1.5) }
                     .offset(x:1,y:1)
                     .accessibilityHidden(true)
@@ -1044,8 +1044,8 @@ private struct StatusArchiveDemo:View {
             }
         }}.toolbar(.hidden,for:.navigationBar).toolbar(.hidden,for:.tabBar)
             .fullScreenCover(item:$archiveViewer){s in StatusViewerDemo(initialStory:s,onClose:{archiveViewer=nil},onHide:{id in items.removeAll{$0==id-100}},onPublish:onPublish)}
-            .sheet(isPresented:$settings){VStack{AccountHeader(title:"Configurações de arquivamento",left:.close,action:{settings=false}){EmptyView()};AccountCard(sheet:true){AccountToggle(title:"Arquivo de status",value:$saveArchive)};AccountNote(text:"Preferência fictícia de arquivamento automático.");Spacer()}.padding(16).background(accountSheetBackground).presentationDetents([.height(260),.large]).presentationCornerRadius(38)}
-            .sheet(isPresented:$backup){VStack(spacing:16){AccountHeader(title:"Backup",left:.close,action:{backup=false}){EmptyView()};Image(systemName:"icloud").font(.system(size:60));Text("Backup de status").font(.title2.bold());AccountNote(text:"Demonstração. Nenhuma mídia será enviada para a nuvem.",centered:true);Spacer()}.padding(16).presentationDetents([.medium])}
+            .pixelBottomSheet(isPresented:$settings){VStack{AccountHeader(title:"Configurações de arquivamento",left:.close,action:{settings=false}){EmptyView()};AccountCard(sheet:true){AccountToggle(title:"Arquivo de status",value:$saveArchive)};AccountNote(text:"Preferência fictícia de arquivamento automático.");Spacer()}.padding(16).background(accountSheetBackground).presentationDetents([.height(260),.large]).pixelBottomSheetLayout([.height(260),.large]).presentationCornerRadius(38)}
+            .pixelBottomSheet(isPresented:$backup){VStack(spacing:16){AccountHeader(title:"Backup",left:.close,action:{backup=false}){EmptyView()};Image(systemName:"icloud").font(.system(size:60));Text("Backup de status").font(.title2.bold());AccountNote(text:"Demonstração. Nenhuma mídia será enviada para a nuvem.",centered:true);Spacer()}.padding(16).presentationDetents([.medium]).pixelBottomSheetLayout([.medium])}
             .confirmationDialog("Apagar itens de demonstração?",isPresented:$confirm,titleVisibility:.visible){Button("Apagar",role:.destructive){items.removeAll{selected.contains($0)};selected.removeAll();mode=1};Button("Cancelar",role:.cancel){}}
     }
 }
@@ -1108,7 +1108,7 @@ private struct ChannelCreationDemo:View{
                 }.disabled(cleanName.isEmpty).opacity(cleanName.isEmpty ? 0.45:1).padding(16)
             }
         }.padding(.top,12).background(accountSheetBackground,in:UnevenRoundedRectangle(topLeadingRadius:38,topTrailingRadius:38))}
-        .sheet(isPresented:$imageChoice){
+        .pixelBottomSheet(isPresented:$imageChoice){
             PixelPhotoSourceMenu(title:"Adicionar foto do perfil",onPhoto:{data in channelPhoto=data;imageChoice=false},onSymbol:{symbol in icon=symbol;channelPhoto=nil;imageChoice=false})
         }
     }
@@ -1612,8 +1612,8 @@ private struct StatusComposerDemo:View{
                         else{if let realMovie{PixelVideoFiles.removeDraft(realMovie)};realMovie=nil;mode=m;recording=false;realPhoto=nil}
                     }label:{Text(m).font(.system(size:12,weight:.semibold)).foregroundStyle(mode==m || (m=="FOTO" && mode=="MÍDIA" && realPhoto != nil) ? .yellow:.white)}.buttonStyle(.plain)}
                     Spacer(minLength:0)
-                    if mode=="VOZ"{PixelRoundButton(icon:recording ? "stop.fill":recorded ? "paperplane.fill":"mic.fill",size:38,glyph:19,color:.black,tint:pixelGreen,label:recording ? "Parar gravação fictícia":recorded ? (groupDestination == nil ? "Publicar status fictício" : "Salvar status local do grupo"):"Gravar voz fictícia"){if recorded{publish()}else if recording{recording=false;recorded=true}else{seconds=0;recording=true}}}
-                    else if mode=="TEXTO" || mode=="MÍDIA"{PixelRoundButton(icon:"paperplane.fill",size:38,glyph:19,color:.black,tint:pixelGreen,label:groupDestination == nil ? "Salvar status local" : "Salvar status local do grupo"){publish()}.disabled(mode=="TEXTO" && text.isEmpty && song==nil)}
+                    if mode=="VOZ"{PixelRoundButton(icon:recording ? "stop.fill":recorded ? "paperplane.fill":"mic.fill",size:38,glyph:19,color:pixelAccentActionIconInk,tint:pixelGreen,label:recording ? "Parar gravação fictícia":recorded ? (groupDestination == nil ? "Publicar status fictício" : "Salvar status local do grupo"):"Gravar voz fictícia"){if recorded{publish()}else if recording{recording=false;recorded=true}else{seconds=0;recording=true}}}
+                    else if mode=="TEXTO" || mode=="MÍDIA"{PixelRoundButton(icon:"paperplane.fill",size:38,glyph:19,color:pixelAccentActionIconInk,tint:pixelGreen,label:groupDestination == nil ? "Salvar status local" : "Salvar status local do grupo"){publish()}.disabled(mode=="TEXTO" && text.isEmpty && song==nil)}
                 }.padding(.horizontal,18).frame(minHeight:52).background(.black.opacity(0.65))
             }
         }}.sheet(isPresented:$showMusic){StatusMusicDemo{song=$0;showMusic=false}.presentationCornerRadius(38).presentationDragIndicator(.visible)}

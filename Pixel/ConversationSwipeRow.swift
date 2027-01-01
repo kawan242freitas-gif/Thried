@@ -452,13 +452,13 @@ struct ConversationSwipeMoreSheet: View {
             }
         }
         .scrollIndicators(.hidden)
-        .presentationDetents([.height(505), .large])
+        .presentationDetents([.height(505), .large]).pixelBottomSheetLayout([.height(505), .large], radius: 34, grabber: false)
         .presentationDragIndicator(.hidden)
         .presentationCornerRadius(34)
-        .presentationBackground(accountSheetBackground)
-        .sheet(isPresented:$changeLock){LockChangeSheet(id:id){DispatchQueue.main.asyncAfter(deadline:.now()+0.25){dismiss()}}}
+        .pixelNativeSheetBackground(accountSheetBackground)
+        .pixelBottomSheet(isPresented:$changeLock){LockChangeSheet(id:id){DispatchQueue.main.asyncAfter(deadline:.now()+0.25){dismiss()}}}
         .sheet(isPresented: $edit) { EditContactSheet(id: id) }
-        .sheet(isPresented: $lists) { if let chat { ContextListsDemo(chat: chat) } }
+        .pixelBottomSheet(isPresented: $lists) { if let chat { ContextListsDemo(chat: chat) } }
         .confirmationDialog("Denunciar ao Pixel?",isPresented:$report,titleVisibility:.visible){
             Button("Denunciar",role:.destructive){model.reportSender(id,block:false);reportComplete=true}
             Button("Denunciar e bloquear",role:.destructive){model.reportSender(id,block:true);reportComplete=true}

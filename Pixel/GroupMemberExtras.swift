@@ -204,7 +204,7 @@ struct GroupMemberActionSheet: View {
         }
         .scrollIndicators(.hidden)
         .background(accountSheetBackground)
-        .presentationDetents([.height(545), .large])
+        .presentationDetents([.height(545), .large]).pixelBottomSheetLayout([.height(545), .large], grabber: false)
         .presentationCornerRadius(38)
         .presentationDragIndicator(.hidden)
         .confirmationDialog("Remover \(member?.title ?? "membro") do grupo?", isPresented: $confirmation, titleVisibility: .visible) {
@@ -281,7 +281,7 @@ struct GroupMemberTagSheet: View {
             AccountHeader(title: "Tag de membro", left: .close, leftLabel: "Fechar", action: { dismiss() }) {
                 Button { save(cleanTag) } label: {
                     Image(systemName: "checkmark").font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(cleanTag.isEmpty ? pixelMuted : .black)
+                        .foregroundStyle(cleanTag.isEmpty ? pixelMuted : pixelAccentActionIconInk)
                         .frame(width: 44, height: 44)
                         .pixelGlass(Circle(), tint: cleanTag.isEmpty ? nil : accent, interactive: true)
                 }

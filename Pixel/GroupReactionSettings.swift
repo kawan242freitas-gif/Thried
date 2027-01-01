@@ -71,7 +71,7 @@ struct GroupReactionsView:View {
                 AccountNote(text:"Preferência local do Pixel.",centered:true)
             }
         }
-        .sheet(item:$modal,onDismiss:{
+        .pixelBottomSheet(item:$modal,onDismiss:{
             if let slot=pendingPicker{
                 pendingPicker=nil
                 DispatchQueue.main.async{modal = .picker(slot)}
@@ -223,7 +223,7 @@ private struct GroupReactionIntroSheet:View{
                 .padding(.horizontal,20).padding(.bottom,18).padding(.top,7)
         }
         .background(accountSheetBackground)
-        .presentationDetents([.height(430),.large])
+        .presentationDetents([.height(430),.large]).pixelBottomSheetLayout([.height(430),.large], grabber: false)
         .presentationCornerRadius(38)
         .presentationDragIndicator(.hidden)
     }
@@ -369,7 +369,7 @@ private struct GroupReactionEmojiPicker:View{
             }
         }
         .background(accountSheetBackground)
-        .presentationDetents([.medium,.large])
+        .presentationDetents([.medium,.large]).pixelBottomSheetLayout([.medium,.large], grabber: true)
         .presentationCornerRadius(38)
         .presentationDragIndicator(.visible)
     }
@@ -460,7 +460,7 @@ struct PixelConversationSavePhotosSheet:View{
             }.scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
         }
         .background(accountSheetBackground)
-        .presentationDetents([.height(319)])
+        .presentationDetents([.height(319)]).pixelBottomSheetLayout([.height(319)], grabber: false)
         .presentationContentInteraction(.scrolls)
         .presentationCornerRadius(38)
         .presentationDragIndicator(.hidden)

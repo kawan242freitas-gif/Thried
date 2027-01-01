@@ -13,7 +13,7 @@ struct Avatar: View {
             .frame(width: size, height: size).accessibilityHidden(true)}}
     }
 }
-private enum MainTab: Hashable { case profile,calls,communities,updates,chats }
+private enum MainTab: Hashable { case profile,calls,marketplace,updates,chats }
 struct RootView: View {
     @EnvironmentObject private var shakeFeedback:PixelShakeFeedbackController
     @EnvironmentObject private var model: PixelStore
@@ -39,7 +39,7 @@ struct RootView: View {
             .toolbarBackground(.hidden,for:.tabBar)
             .tabItem { Label { Text("Conta") } icon: { avatarIcon() }.accessibilityValue(settingsNoticeCount>0 ? "\(settingsNoticeCount) novidades em Conversas" : "") }.tag(MainTab.profile)
             PixelTabStack(selected:selected == .calls,blocked:shakeFeedback.feedbackVisible) { CallsView() }.background(pixelBackground.ignoresSafeArea(.container)).toolbarBackground(.hidden,for:.tabBar).tabItem { tabLabel("Ligações", .calls, "Calls") }.tag(MainTab.calls)
-            PixelTabStack(selected:selected == .communities,blocked:shakeFeedback.feedbackVisible) { CommunitiesView() }.background(pixelBackground.ignoresSafeArea(.container)).toolbarBackground(.hidden,for:.tabBar).tabItem { tabLabel("Comunidades", .communities, "Communities") }.tag(MainTab.communities)
+            PixelTabStack(selected:selected == .marketplace,blocked:shakeFeedback.feedbackVisible) { PixelMarketplaceView() }.background(pixelBackground.ignoresSafeArea(.container)).toolbarBackground(.hidden,for:.tabBar).tabItem { tabLabel("Marketplace", .marketplace, "Marketplace") }.tag(MainTab.marketplace)
             PixelTabStack(selected:selected == .updates,blocked:shakeFeedback.feedbackVisible) { UpdatesView() }.background(pixelBackground.ignoresSafeArea(.container)).toolbarBackground(.hidden,for:.tabBar).tabItem { tabLabel("Atualizações", .updates, "Updates") }.tag(MainTab.updates)
             PixelTabStack(selected:selected == .chats,blocked:shakeFeedback.feedbackVisible || model.conversationTabBarHidden,returning:model.chatTabReturnTransition) { ChatsView() }.background(pixelBackground.ignoresSafeArea(.container)).toolbarBackground(.hidden,for:.tabBar).tabItem { tabLabel("Conversas", .chats, "Chats") }.tag(MainTab.chats)
         }
@@ -68,7 +68,7 @@ struct RootView: View {
     }
     @MainActor private func tabLabel(_ text:String,_ tab:MainTab,_ icon:String)->some View {
         let asset="Nav"+icon+(selected==tab ? "Selected":"Outline")
-        let symbol:String? = themeIconStyle == "system" ? (tab == .chats ? (selected==tab ? "bubble.left.and.bubble.right.fill":"bubble.left.and.bubble.right") : tab == .calls ? (selected==tab ? "phone.fill":"phone") : tab == .communities ? (selected==tab ? "person.3.fill":"person.3") : "circle.dashed") : nil
+        let symbol:String? = tab == .marketplace ? (selected==tab ? "bag.fill":"bag") : themeIconStyle == "system" ? (tab == .chats ? (selected==tab ? "bubble.left.and.bubble.right.fill":"bubble.left.and.bubble.right") : tab == .calls ? (selected==tab ? "phone.fill":"phone") : "circle.dashed") : nil
         let count=tab == .chats ? (chatBadge ? unread:0) : tab == .updates ? (statusBadge ? model.statusInbox.unreadCount:0) : 0
         return Label{Text(text)}icon:{
             if tab == .chats || tab == .updates {
@@ -90,7 +90,7 @@ struct RootView: View {
         return Image(systemName:"person.crop.circle")
     }
 }
-private enum ChatFilter: String,CaseIterable {case all="Todas",unread="Não lidas",favorites="Favoritos",groups="Grupos",communities="Comunidades"}
+private enum ChatFilter: String,CaseIterable {case all="Todas",unread="Não lidas",favorites="Favoritos",groups="Grupos"}
 struct PixelChatsTitleGeometry {
     let titleX:CGFloat
     let titleWidth:CGFloat
@@ -175,7 +175,7 @@ struct ChatsView: View {
     var visible:[Conversation] { model.pinnedFirst(model.conversations.filter{ chat in
         guard !chat.archived && chat.locked != true && !secretMatch else{return false};guard search.isEmpty || chat.title.localizedCaseInsensitiveContains(search) || chat.messages.contains(where:{$0.text.localizedCaseInsensitiveContains(search)})else{return false}
         if let customFilter,let list=model.chatLists.first(where:{$0.id==customFilter}){return list.members.contains(chat.id)}
-        switch filter{case .all:return true;case .unread:return chat.unread>0;case .favorites:return chat.favorite;case .groups:return chat.group;case .communities:return chat.communityID != nil}
+        switch filter{case .all:return true;case .unread:return chat.unread>0;case .favorites:return chat.favorite;case .groups:return chat.group}
     }) }
     private let searchTravel:CGFloat=PixelSearchCollapseGeometry.travel
     private var chatRootBlocked:Bool {
@@ -191,10 +191,10 @@ struct ChatsView: View {
 .toolbar(.hidden,for:.navigationBar).toolbarBackground(.hidden,for:.tabBar).toolbar(chatRootBlocked || model.conversationTabBarHidden || (goTo != nil && !model.chatTabReturnTransition) ? .hidden:.visible,for:.tabBar).navigationDestination(item:$goTo){id in ChatView(id:id)}
             .navigationDestination(isPresented:$showLockedFolder){LockedChatsView(authorized:true)}
             .navigationDestination(isPresented:$showGlobalSearch){LockedChatSearchView()}
-            .sheet(item:$lockRequest){chat in LockChangeSheet(id:chat.id,dismissBeforeAuth:true)}
+            .pixelBottomSheet(item:$lockRequest){chat in LockChangeSheet(id:chat.id,dismissBeforeAuth:true)}
             .alert("Não foi possível autenticar",isPresented:$lockFailed){Button("OK",role:.cancel){}}message:{Text("Utilize o Face ID ou o código do dispositivo para abrir as conversas trancadas.")}
-            .sheet(item:$contextLists){chat in ContextListsDemo(chat:chat)}
-            .sheet(item:$swipeMore){chat in ConversationSwipeMoreSheet(id:chat.id)}
+            .pixelBottomSheet(item:$contextLists){chat in ContextListsDemo(chat:chat)}
+            .pixelBottomSheet(item:$swipeMore){chat in ConversationSwipeMoreSheet(id:chat.id)}
             .onAppear{resetTransientGestures()}
             .onDisappear{resetTransientGestures()}
             .onChange(of:scenePhase){_,_ in resetTransientGestures()}
@@ -398,9 +398,9 @@ struct ChatsView: View {
         withTransaction(transaction){showMenu=false;selectionMenu=false;filtersExpanded=false;openSwipe=nil;swipeScrollAnchor=nil}
     }
     private func dismissMenus(){if showMenu{closeMenu()};selectionMenu=false}
-    private var searchPlaceholder:String {switch filter{case .all:return "Buscar";case .unread:return "Pesquisar conversas não lidas";case .favorites:return "Pesquisar favoritos";case .groups:return "Pesquisar grupos";case .communities:return "Pesquisar comunidades"}}
+    private var searchPlaceholder:String {switch filter{case .all:return "Buscar";case .unread:return "Pesquisar conversas não lidas";case .favorites:return "Pesquisar favoritos";case .groups:return "Pesquisar grupos"}}
     private func filterOption(for id:String)->ChatFilter?{
-        ["unread":ChatFilter.unread,"favorites":.favorites,"groups":.groups,"communities":.communities][id]
+        ["unread":ChatFilter.unread,"favorites":.favorites,"groups":.groups][id]
     }
     private func filterIsActive(_ id:String?)->Bool{
         guard let id else{return filter == .all && customFilter == nil}
@@ -503,7 +503,7 @@ struct ChatsView: View {
             }else{Color.clear.frame(width:min(96,editWidth),height:44).accessibilityHidden(true)}
             Spacer()
             if !selectionMode{
-                PixelRoundButton(icon:"square.and.pencil",glyph:22,color:pixelAccentButtonInk,tint:pixelGreen,label:"Nova conversa"){showNew=true}
+                PixelRoundButton(icon:"square.and.pencil",glyph:22,color:pixelAccentActionIconInk,tint:pixelGreen,label:"Nova conversa"){showNew=true}
             }
         }.overlay{
             if selectionMode{
@@ -887,20 +887,20 @@ struct ArchivedView: View {
         .onDisappear{model.archiveSelectionVisible=false;menu=false;selectionMenu=false;openSwipe=nil;swipeScrollAnchor=nil}
         .onChange(of:selecting){_,_ in openSwipe=nil}
         .navigationDestination(item:$goTo){id in ChatView(id:id)}
-        .sheet(item:$swipeMore){chat in ConversationSwipeMoreSheet(id:chat.id)}
-        .sheet(item:$archiveLock){chat in LockChangeSheet(id:chat.id,dismissBeforeAuth:true)}
-        .sheet(item:$archiveLists){chat in ContextListsDemo(chat:chat)}
+        .pixelBottomSheet(item:$swipeMore){chat in ConversationSwipeMoreSheet(id:chat.id)}
+        .pixelBottomSheet(item:$archiveLock){chat in LockChangeSheet(id:chat.id,dismissBeforeAuth:true)}
+        .pixelBottomSheet(item:$archiveLists){chat in ContextListsDemo(chat:chat)}
         .confirmationDialog(archiveContextAction+" conversa?",isPresented:$archiveContextConfirm,titleVisibility:.visible){
             Button(archiveContextAction,role:.destructive){if let id=archiveContextTarget{switch archiveContextAction{case "Bloquear","Desbloquear":model.toggleBlock(id);case "Limpar":model.clearConversation(id);case "Apagar":model.deleteConversation(id);default:break}};archiveContextTarget=nil}
             Button("Cancelar",role:.cancel){archiveContextTarget=nil}
         }message:{Text("A alteração é apenas local, dentro do protótipo.")}
-        .sheet(isPresented:$preference){
+        .pixelBottomSheet(isPresented:$preference){
             VStack(spacing:16){
                 AccountHeader(title:"Arquivadas",left:nil,action:{}){AccountCircleButton(icon:.close,label:"Fechar"){preference=false}}
                 AccountCard(sheet:true){AccountToggle(title:"Manter conversas arquivadas",value:$keep)}.padding(.horizontal,16)
                 AccountNote(text:"Preferência local. Não há sincronização de mensagens.")
                 Spacer()
-            }.padding(.top,10).background(accountSheetBackground).presentationDetents([.height(240),.large]).presentationCornerRadius(38)
+            }.padding(.top,10).background(accountSheetBackground).presentationDetents([.height(240),.large]).pixelBottomSheetLayout([.height(240),.large]).presentationCornerRadius(38)
         }
         .confirmationDialog("Limpar conversas selecionadas?",isPresented:$clearConfirm,titleVisibility:.visible) {
             Button("Limpar",role:.destructive){for id in selected{model.clearConversation(id)};finishSelection()}

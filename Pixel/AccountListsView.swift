@@ -6,7 +6,7 @@ struct PixelChatList: Identifiable,Codable,Equatable {
     var title:String
     var members:[UUID]=[]
     var standard:Bool=false
-    static let defaults:[Self] = [.init(id:"unread",title:"Não lidas",standard:true),.init(id:"favorites",title:"Favoritos",standard:true),.init(id:"groups",title:"Grupos",standard:true),.init(id:"communities",title:"Comunidades",standard:true)]
+    static let defaults:[Self] = [.init(id:"unread",title:"Não lidas",standard:true),.init(id:"favorites",title:"Favoritos",standard:true),.init(id:"groups",title:"Grupos",standard:true)]
     var display:String {standard && id != "favorites" ? title+" (padrão)":title}
 }
 struct AccountPrimaryButton:View {
@@ -47,7 +47,7 @@ struct AccountReorderSheet:View {
     var body:some View {
         VStack(spacing:12) {
             AccountHeader(title:"Reordenar listas",left:nil,action:{}) {
-                AccountCircleButton(icon:.check,label:"Concluir",tint:.white,foreground:.black) {
+                AccountCircleButton(icon:.check,label:"Concluir",tint:.white,foreground:.black,useAccentIconInk:false) {
                     model.chatLists=order
                     dismiss()
                 }.disabled(moving)
@@ -119,8 +119,8 @@ struct AccountListDetail:View {
     @AppStorage("pixel.favorites.mute") private var mute="Desativada"
     var list:PixelChatList?{model.chatLists.first{$0.id==listID}}
     private var isFavorite:Bool{listID=="favorites"}
-    private var summary:String{switch listID{case "unread":return "as mensagens não lidas.";case "groups":return "as mensagens dos grupos.";default:return "as mensagens da comunidade."}}
-    private var rowText:String{listID=="unread" ? "Conversas não lidas":listID=="groups" ? "Conversas em grupo":"Conversas da comunidade"}
+    private var summary:String{switch listID{case "unread":return "as mensagens não lidas.";case "groups":return "as mensagens dos grupos.";default:return "as conversas da lista."}}
+    private var rowText:String{listID=="unread" ? "Conversas não lidas":listID=="groups" ? "Conversas em grupo":"Conversas da lista"}
     private var selected:Set<UUID>{Set(isFavorite ? model.conversations.filter(\.favorite).map(\.id):list?.members ?? [])}
     var body:some View{AccountPage(list?.title ?? "Lista",right:{if isFavorite || list?.standard==false{AccountPill(text:editing ? "Concluir":"Editar"){editing.toggle()}.disabled(selected.isEmpty).opacity(selected.isEmpty ? 0.35:1)}}){
         if let list{
@@ -152,7 +152,7 @@ struct AccountNewListSheet:View {
     init(initialMembers:Set<UUID> = []) {_members=State(initialValue:initialMembers)}
     var valid:Bool{!name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && !model.chatLists.contains{$0.title.localizedCaseInsensitiveCompare(name.trimmingCharacters(in:.whitespacesAndNewlines)) == .orderedSame}}
     var body:some View{VStack(spacing:0){
-        AccountHeader(title:"Nova lista",left:.close,leftLabel:"Cancelar",action:{dismiss()}){AccountCircleButton(icon:.check,label:"Salvar",tint:valid ? .white:nil,foreground:valid ? .black:pixelMuted){guard valid else{return};model.chatLists.append(.init(id:UUID().uuidString,title:name.trimmingCharacters(in:.whitespacesAndNewlines),members:Array(members)));dismiss()}.disabled(!valid).opacity(valid ? 1:0.5)}
+        AccountHeader(title:"Nova lista",left:.close,leftLabel:"Cancelar",action:{dismiss()}){AccountCircleButton(icon:.check,label:"Salvar",tint:valid ? .white:nil,foreground:valid ? .black:pixelMuted,useAccentIconInk:false){guard valid else{return};model.chatLists.append(.init(id:UUID().uuidString,title:name.trimmingCharacters(in:.whitespacesAndNewlines),members:Array(members)));dismiss()}.disabled(!valid).opacity(valid ? 1:0.5)}
         ScrollView{VStack(spacing:0){
             AccountSectionLabel(title:"Nome da lista")
             AccountCard(sheet:true){TextField("Exemplos: Trabalho, Amigos",text:$name).font(.system(size:17)).focused($focused).submitLabel(.done).padding(20).frame(minHeight:52)}

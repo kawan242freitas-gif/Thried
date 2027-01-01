@@ -111,6 +111,7 @@ private func previewCircle(_ icon:String,label:String,action:@escaping()->Void)-
 }
 
 struct PixelPhotoSendPreview:View{
+    @Environment(\.accessibilityReduceMotion) private var emojiReduceMotion
     @Environment(\.dismiss) private var dismiss
     let original:Data
     let recipient:String
@@ -196,9 +197,12 @@ struct PixelPhotoSendPreview:View{
             .onChange(of:picks){_,values in
                 guard !values.isEmpty else{return};picks=[];importMore(values)
             }
-            .sheet(isPresented:$showEmoji){
-                PixelEmojiPicker(current:""){value in
-                    applyText(value,emoji:true);showEmoji=false
+            .overlay {
+                if showEmoji {
+                    PixelEmojiInlineOverlay(current: "", onClose: { withAnimation(emojiReduceMotion ? nil : .easeInOut(duration: 0.22)) { showEmoji=false } }) { value in
+                        applyText(value, emoji: true)
+                    }
+                    .transition(.move(edge: .bottom))
                 }
             }
             .fullScreenCover(isPresented:$showCrop){
@@ -246,7 +250,7 @@ struct PixelPhotoSendPreview:View{
                     .frame(width:44,height:44)
             }.buttonStyle(.plain).accessibilityLabel("Qualidade HD").accessibilityValue(highQuality ? "Ativada":"Desativada")
             previewCircle("crop.rotate",label:"Recortar e girar"){showCrop=true}
-            previewCircle("face.smiling",label:"Adicionar emoji"){showEmoji=true}
+            previewCircle("face.smiling",label:"Adicionar emoji"){withAnimation(emojiReduceMotion ? nil : .easeInOut(duration:0.22)){showEmoji=true}}
             previewCircle("textformat",label:"Adicionar texto"){overlayText="";showText=true}
             previewCircle("pencil",label:"Desenhar"){showDraw=true}
         }
@@ -421,7 +425,7 @@ private struct PixelPhotoFilterEditor:View{
     var body:some View{
         VStack(spacing:12){
             HStack{previewCircle("chevron.left",label:"Voltar"){dismiss()};Spacer()
-                Button{onSave(selection.photo(data))}label:{Image(systemName:"checkmark").font(.title3.bold()).frame(width:44,height:44).background(accent,in:Circle()).foregroundStyle(.black)}.buttonStyle(.plain)
+                Button{onSave(selection.photo(data))}label:{Image(systemName:"checkmark").font(.title3.bold()).frame(width:44,height:44).background(accent,in:Circle()).foregroundStyle(pixelAccentActionIconInk)}.buttonStyle(.plain)
             }.padding(.horizontal,16)
             if let image=UIImage(data:previews[selection] ?? data){Image(uiImage:image).resizable().scaledToFit().frame(maxWidth:.infinity,maxHeight:.infinity).padding(20)}
             ScrollView(.horizontal){
@@ -506,7 +510,7 @@ private struct PixelPhotoCropEditor:View{
             HStack{
                 previewCircle("xmark",label:"Cancelar"){dismiss()}
                 Spacer()
-                Button(action:save){Image(systemName:"checkmark").font(.title3.bold()).frame(width:44,height:44).background(accent,in:Circle()).foregroundStyle(.black)}.buttonStyle(.plain).accessibilityLabel("Concluir recorte")
+                Button(action:save){Image(systemName:"checkmark").font(.title3.bold()).frame(width:44,height:44).background(accent,in:Circle()).foregroundStyle(pixelAccentActionIconInk)}.buttonStyle(.plain).accessibilityLabel("Concluir recorte")
             }.padding(.horizontal,12).padding(.bottom,10)
         }.foregroundStyle(.white).background(Color(white:0.07).ignoresSafeArea()).preferredColorScheme(.dark)
     }
@@ -592,7 +596,7 @@ struct PixelChatVideoSendPreview:View{
             .fullScreenCover(isPresented:$filterPanel){
                 VStack(spacing:10){
                     HStack{previewCircle("chevron.left",label:"Voltar"){filter=filterBeforePanel;applyFilter();filterPanel=false};Spacer()
-                        Button{filterPanel=false}label:{Image(systemName:"checkmark").font(.title3.bold()).frame(width:44,height:44).background(accent,in:Circle()).foregroundStyle(.black)}.buttonStyle(.plain)
+                        Button{filterPanel=false}label:{Image(systemName:"checkmark").font(.title3.bold()).frame(width:44,height:44).background(accent,in:Circle()).foregroundStyle(pixelAccentActionIconInk)}.buttonStyle(.plain)
                     }.padding(.horizontal,16)
                     if let player{VideoPlayer(player:player).frame(maxWidth:.infinity,maxHeight:.infinity).padding(16)}
                     ScrollView(.horizontal){

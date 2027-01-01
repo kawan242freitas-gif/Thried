@@ -158,8 +158,8 @@ struct LockChangeSheet:View {
                 }.padding(.horizontal,20)
             }.scrollIndicators(.hidden)
             AccountPrimaryButton(title:busy ? "Verificando…":"Continuar"){change()}.disabled(busy).padding(.horizontal,16).padding(.bottom,22).padding(.top,12)
-        }.background(accountSheetBackground).presentationDetents([.height(478),.large])
-            .presentationDragIndicator(.hidden).presentationCornerRadius(36).presentationBackground(accountSheetBackground)
+        }.background(accountSheetBackground).presentationDetents([.height(478),.large]).pixelBottomSheetLayout([.height(478),.large], radius: 36, grabber: false)
+            .presentationDragIndicator(.hidden).presentationCornerRadius(36).pixelNativeSheetBackground(accountSheetBackground)
             .alert("Autenticação não concluída",isPresented:$error){Button("OK",role:.cancel){}}message:{Text("A conversa não foi alterada. Configure ou use a autenticação do iPhone.")}
             .alert("Conversas trancadas",isPresented:$help){Button("OK",role:.cancel){}}message:{Text("Proteção da interface neste aparelho. As mensagens de demonstração ainda não possuem criptografia nem sincronização.")}
     }
@@ -248,7 +248,7 @@ struct LockedChatsView:View {
                 }.scrollIndicators(.hidden)
             }.background(pixelBackground.ignoresSafeArea())
             .navigationDestination(isPresented:$settings){PixelLockGate(required:true,authorized:true){LockedChatsSettings()}}
-            .sheet(item:$changeRequest){chat in LockChangeSheet(id:chat.id)}
+            .pixelBottomSheet(item:$changeRequest){chat in LockChangeSheet(id:chat.id)}
             .sheet(isPresented:$secretEditor){SecretCodeEditor{refresh+=1;showToast()}}
             .overlay(alignment:.bottom){if toast{LockToast(text:"Código secreto definido.").padding(.bottom,20)}}
         }.toolbar(.hidden,for:.navigationBar).toolbar(.hidden,for:.tabBar)
@@ -382,7 +382,7 @@ struct SecretCodeEditor:View{
                 if confirming{confirming=false;confirmation="";focused=true}else{dismiss()}
             }){
                 if confirming {
-                    PixelRoundButton(icon:"checkmark",glyph:24,color:.black,tint:accent,label:"Confirmar"){save()}.disabled(!matches).opacity(matches ? 1:0.45)
+                    PixelRoundButton(icon:"checkmark",glyph:24,color:pixelAccentActionIconInk,tint:accent,label:"Confirmar"){save()}.disabled(!matches).opacity(matches ? 1:0.45)
                 }else{
                     Button{advance()}label:{Text("Avançar").font(.body.weight(.medium)).foregroundStyle(.black).padding(.horizontal,15).frame(minHeight:44).background(accent,in:Capsule())}.buttonStyle(.plain).disabled(!valid).opacity(valid ? 1:0.45)
                 }

@@ -178,7 +178,7 @@ struct AccountBroadcastView:View{
     private var items:[Conversation]{model.conversations.filter{$0.isBroadcast && $0.locked != true}}
     var body:some View{
         PixelPinnedScrollSurface(header:{
-            AccountHeader(title:"Mensagens de transmissão",action:{dismiss()}){AccountCircleButton(icon:.plus,label:"Nova lista",tint:accent,foreground:pixelAccentButtonInk){new=true}}
+            AccountHeader(title:"Mensagens de transmissão",action:{dismiss()}){AccountCircleButton(icon:.plus,label:"Nova lista",tint:accent,foreground:pixelAccentActionIconInk){new=true}}
         },content:{
             if items.isEmpty{
                 VStack(spacing:12){

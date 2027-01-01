@@ -153,8 +153,7 @@ struct AccountAppAppearance: View {
             }.padding(.horizontal,16).padding(.vertical,icons ? 15:10)
             Spacer(minLength:icons ? 40:18)
             AccountNote(text:icons ? "Prévia do ícone do Pixel. A alteração do ícone do sistema ainda não está disponível." : "A aparência Sistema acompanha o iPhone. A cor de destaque é independente do modo escolhido. As preferências são salvas neste dispositivo.",centered:true)
-        }.pixelAccountMorphMenu(expanded:$morphMenu) {
-            PixelMorphMenuRow(title:"Redefinir"){
+        }.pixelAccountResetMenu(expanded:$morphMenu){PixelMorphMenuRow(title:"Redefinir"){
                 morphMenu=false
                 if icons { icon=0 } else { color=pixelDefaultAccent;appearance=PixelAppAppearanceMode.dark.rawValue }
             }
@@ -169,7 +168,7 @@ struct AccountChatThemeView:View{
     @AppStorage("pixel.theme.brightness") private var brightness=0.15
     @AppStorage("pixel.theme.pattern") private var pattern=false
     @State private var preview:Int?
-    var body:some View{AccountPage("Tema da conversa",keepTab:true,right:{PixelMorphMenuPlaceholder()}){HStack(spacing:35){NavigationLink{AccountBubblePalette(selection:$bubble)}label:{VStack{AccountGlyph(icon:.chat,color:appearanceColor(bubble),size:35).frame(width:57,height:46).pixelGlass(Capsule());Text("Balão de conversa").font(.system(size:12))}}.buttonStyle(.plain);NavigationLink{AccountWallpaperView()}label:{VStack{PixelWallpaper(choice:wallpaper,imageData:imageData).frame(width:24,height:29).clipShape(RoundedRectangle(cornerRadius:4)).frame(width:57,height:46).pixelGlass(Capsule());Text("Papel de parede").font(.system(size:12))}}.buttonStyle(.plain)}.frame(maxWidth:.infinity).padding(.vertical,20);ForEach([("Em destaque",[0,1,2,3,4]),("Natureza",[5,6,7,8,0]),("Live",[1,2,3,4]),("Mínimo",[20,21,22,23]),("Doodle",[30,31,32,33]),("Colaborações",[8,5,7,3])],id:\.0){title,items in VStack(spacing:0){AccountSectionLabel(title:title);AccountCard{ScrollView(.horizontal){HStack(spacing:12){ForEach(items,id:\.self){i in Button{preview=i}label:{ThemeTile(choice:i,bubble:i==0 ? bubble:bubblePalette[i%bubblePalette.count],selected:wallpaper==i,showBubble:true)}.buttonStyle(.plain)}}.padding(16)}.scrollIndicators(.hidden)}}.padding(.top,26)}}.pixelAccountMorphMenu(expanded:$morphMenu){PixelMorphMenuRow(title:"Redefinir tema"){morphMenu=false;wallpaper=0;bubble=0x783c27;imageData=Data();brightness=0.15;pattern=false}}.sheet(isPresented:Binding(get:{preview != nil},set:{if !$0{preview=nil}})){if let preview{ThemePreview(initial:preview,chooseBubble:true){w,b,br,p in wallpaper=w;bubble=b;brightness=br;pattern=p;if w != -1{imageData=Data()}}}}}
+    var body:some View{AccountPage("Tema da conversa",keepTab:true,right:{PixelMorphMenuPlaceholder()}){HStack(spacing:35){NavigationLink{AccountBubblePalette(selection:$bubble)}label:{VStack{AccountGlyph(icon:.chat,color:appearanceColor(bubble),size:35).frame(width:57,height:46).pixelGlass(Capsule());Text("Balão de conversa").font(.system(size:12))}}.buttonStyle(.plain);NavigationLink{AccountWallpaperView()}label:{VStack{PixelWallpaper(choice:wallpaper,imageData:imageData).frame(width:24,height:29).clipShape(RoundedRectangle(cornerRadius:4)).frame(width:57,height:46).pixelGlass(Capsule());Text("Papel de parede").font(.system(size:12))}}.buttonStyle(.plain)}.frame(maxWidth:.infinity).padding(.vertical,20);ForEach([("Em destaque",[0,1,2,3,4]),("Natureza",[5,6,7,8,0]),("Live",[1,2,3,4]),("Mínimo",[20,21,22,23]),("Doodle",[30,31,32,33]),("Colaborações",[8,5,7,3])],id:\.0){title,items in VStack(spacing:0){AccountSectionLabel(title:title);AccountCard{ScrollView(.horizontal){HStack(spacing:12){ForEach(items,id:\.self){i in Button{preview=i}label:{ThemeTile(choice:i,bubble:i==0 ? bubble:bubblePalette[i%bubblePalette.count],selected:wallpaper==i,showBubble:true)}.buttonStyle(.plain)}}.padding(16)}.scrollIndicators(.hidden)}}.padding(.top,26)}}.pixelAccountResetMenu(expanded:$morphMenu){PixelMorphMenuRow(title:"Redefinir tema"){morphMenu=false;wallpaper=0;bubble=0x783c27;imageData=Data();brightness=0.15;pattern=false}}.sheet(isPresented:Binding(get:{preview != nil},set:{if !$0{preview=nil}})){if let preview{ThemePreview(initial:preview,chooseBubble:true){w,b,br,p in wallpaper=w;bubble=b;brightness=br;pattern=p;if w != -1{imageData=Data()}}}}}
 }
 struct ThemeTile:View{
     var choice:Int;var bubble:Int;var selected:Bool;var showBubble:Bool
@@ -178,7 +177,7 @@ struct ThemeTile:View{
 struct AccountBubblePalette:View{
     @State private var morphMenu=false
     @Binding var selection:Int
-    var body:some View{AccountPage("Balão de conversa",keepTab:true,right:{PixelMorphMenuPlaceholder()}){BubbleColorGrid(selection:$selection)}.pixelAccountMorphMenu(expanded:$morphMenu,menuHeight:90){PixelMorphMenuRow(title:"Redefinir balão da conversa"){morphMenu=false;selection=0x783c27}}}
+    var body:some View{AccountPage("Balão de conversa",keepTab:true,right:{PixelMorphMenuPlaceholder()}){BubbleColorGrid(selection:$selection)}.pixelAccountResetMenu(expanded:$morphMenu,multiline:true){PixelMorphMenuRow(title:"Redefinir balão da conversa"){morphMenu=false;selection=0x783c27}}}
 }
 struct BubbleColorGrid:View{
     @Binding var selection:Int
@@ -200,7 +199,7 @@ struct AccountWallpaperView:View{
         HStack(spacing:55){Button{picked=true}label:{VStack{Image(systemName:"photo.on.rectangle").font(.system(size:26)).foregroundStyle(pixelGreen).frame(width:57,height:46).pixelGlass(Capsule());Text("Fotos").font(.system(size:13))}}.buttonStyle(.plain);NavigationLink{SolidWallpaperView()}label:{VStack{Circle().fill(LinearGradient(colors:[.cyan,.blue],startPoint:.topTrailing,endPoint:.bottomLeading)).frame(width:28,height:28).frame(width:57,height:46).pixelGlass(Capsule());Text("Cor").font(.system(size:13))}}.buttonStyle(.plain)}.frame(maxWidth:.infinity).padding(.vertical,20)
         AccountSectionLabel(title:"Em destaque").padding(.top,20);AccountCard{LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:3),spacing:12){ForEach(0..<6){i in Button{preview=i}label:{ThemeTile(choice:i,bubble:bubble,selected:wallpaper==i,showBubble:false)}.buttonStyle(.plain)}}.padding(16)}
         ForEach([("Live",[1,2,3,4]),("Natureza",[5,0,6,7,8]),("Vibrante",[4,8,3,7]),("Degradê",[7,4,5,1])],id:\.0){title,items in VStack(spacing:0){AccountSectionLabel(title:title);AccountCard{ScrollView(.horizontal){HStack(spacing:12){ForEach(items,id:\.self){i in Button{preview=i}label:{ThemeTile(choice:i,bubble:bubble,selected:wallpaper==i,showBubble:false)}.buttonStyle(.plain)}}.padding(16)}.scrollIndicators(.hidden)}}.padding(.top,26)}
-    }.pixelAccountMorphMenu(expanded:$morphMenu,menuHeight:90){PixelMorphMenuRow(title:"Redefinir papel de parede"){morphMenu=false;wallpaper=0;imageData=Data();pattern=false;brightness=0.15}}.sheet(isPresented:$picked){GroupPhotoLibrary(title:"Fotos",preserveAspect:true){data in draftImage=data;picked=false;DispatchQueue.main.asyncAfter(deadline:.now()+0.4){preview = -1}}}.sheet(isPresented:Binding(get:{preview != nil},set:{if !$0{preview=nil}})){if let preview{ThemePreview(initial:preview,chooseBubble:false,photo:draftImage,onPhotoCommit:{draftImage=$0}){w,b,br,p in wallpaper=w;bubble=b;brightness=br;pattern=p;imageData=w == -1 ? draftImage:Data()}}}}
+    }.pixelAccountResetMenu(expanded:$morphMenu,multiline:true){PixelMorphMenuRow(title:"Redefinir papel de parede"){morphMenu=false;wallpaper=0;imageData=Data();pattern=false;brightness=0.15}}.sheet(isPresented:$picked){GroupPhotoLibrary(title:"Fotos",preserveAspect:true){data in draftImage=data;picked=false;DispatchQueue.main.asyncAfter(deadline:.now()+0.4){preview = -1}}}.sheet(isPresented:Binding(get:{preview != nil},set:{if !$0{preview=nil}})){if let preview{ThemePreview(initial:preview,chooseBubble:false,photo:draftImage,onPhotoCommit:{draftImage=$0}){w,b,br,p in wallpaper=w;bubble=b;brightness=br;pattern=p;imageData=w == -1 ? draftImage:Data()}}}}
 }
 struct SolidWallpaperView:View{
     @AppStorage("pixel.theme.wallpaper") private var wallpaper=0
@@ -270,7 +269,7 @@ struct ThemePreview:View{
             pattern=photoMode ? false:(startingPattern ?? storedPattern)
             if photoMode{sourcePhoto=UIImage(data:photo);shade=true}
         }
-        .sheet(isPresented:$colorPicker){
+        .pixelBottomSheet(isPresented:$colorPicker){
             PixelBubblePaletteSheet(selection:$color)
         }
         .alert("Não foi possível preparar o papel de parede",isPresented:$cropError){Button("OK",role:.cancel){}}

@@ -200,7 +200,7 @@ struct GroupNotificationsView:View {
             }
             AccountNote(text:"Configurações salvas somente para este grupo. Notificações, ligações, prazos e sons ainda não estão conectados.")
                 .padding(.top,5)
-        }.sheet(item:$active){ sheet in
+        }.pixelBottomSheet(item:$active){ sheet in
             switch sheet {
             case .scope:
                 GroupNotifyScopeSheet(selection:notify){value in update{$0.notifyScope=value}}
@@ -280,7 +280,7 @@ private struct GroupNotifyScopeSheet:View {
                 }.padding(.horizontal,16).padding(.top,16)
                 AccountNote(text:"Preferência de demonstração local; nenhum alerta real é enviado.").padding(.top,6)
             }.scrollIndicators(.hidden)
-        }.background(accountSheetBackground).presentationDetents([.height(320),.large])
+        }.background(accountSheetBackground).presentationDetents([.height(320),.large]).pixelBottomSheetLayout([.height(320),.large], grabber: false)
             .presentationCornerRadius(38).presentationDragIndicator(.hidden)
     }
 }
@@ -321,7 +321,7 @@ private struct GroupMuteChoiceSheet:View {
         }.background(accountSheetBackground)
             // The reference is approximately 418 pt including the bottom
             // safe area. SwiftUI adds that inset to this fixed 384 pt detent.
-            .presentationDetents([.height(384)])
+            .presentationDetents([.height(384)]).pixelBottomSheetLayout([.height(384)], grabber: false)
             .presentationContentInteraction(.scrolls)
             .presentationCornerRadius(38).presentationDragIndicator(.hidden)
     }

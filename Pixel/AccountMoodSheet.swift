@@ -13,6 +13,7 @@ import SwiftUI
     defaults.set(true,forKey:"pixel.profile.recado.migrated")
 }
 struct AccountMoodSheet: View {
+    @Environment(\.accessibilityReduceMotion) private var emojiReduceMotion
     @Environment(\.pixelAccent) private var pixelGreen
     
     @EnvironmentObject private var model: PixelStore
@@ -50,7 +51,7 @@ struct AccountMoodSheet: View {
             ScrollView {
                 VStack(alignment:.leading,spacing:0) {
                     HStack(spacing:10) {
-                        Button { editing=false;emojiSheet=true } label: {
+                        Button { editing=false;withAnimation(emojiReduceMotion ? nil : .easeInOut(duration:0.22)){emojiSheet=true} } label: {
                             Group{
                                 if emoji.isEmpty{
                                     Image(systemName:"face.smiling.fill").font(.system(size:22)).foregroundStyle(pixelGreen)
@@ -107,7 +108,7 @@ struct AccountMoodSheet: View {
             .sheet(isPresented:$dateSheet) {
                 VStack(spacing:22) {
                     AccountHeader(title:"Duração personalizada",left:.close,action:{dateSheet=false}) {
-                        AccountCircleButton(icon:.check,label:"Concluir",tint:pixelGreen,foreground:.black){duration="Personalizada";dateSheet=false}
+                        AccountCircleButton(icon:.check,label:"Concluir",tint:pixelGreen,foreground:pixelAccentActionIconInk){duration="Personalizada";dateSheet=false}
                     }.padding(.top,12)
                     DatePicker("Até",selection:$customDate,in:Date()...,displayedComponents:[.date,.hourAndMinute]).datePickerStyle(.graphical).tint(pixelGreen).padding(16)
                     Spacer(minLength:0)
@@ -116,8 +117,11 @@ struct AccountMoodSheet: View {
             .sheet(isPresented:$peopleSheet) {
                 PrivacyPeoplePicker(title:"Meus contatos, exceto…",initial:excluded,included:false){ids in excluded=ids;audience="Meus contatos, exceto…"}
             }
-            .fullScreenCover(isPresented:$emojiSheet){
-                PixelEmojiPicker(current:emoji,onChoose:{value in emoji=value;emojiSheet=false})
+            .overlay {
+                if emojiSheet {
+                    PixelEmojiInlineOverlay(current: emoji, onClose: { withAnimation(emojiReduceMotion ? nil : .easeInOut(duration:0.22)) { emojiSheet=false } }) { value in emoji=value }
+                        .transition(.move(edge:.bottom))
+                }
             }
     }
     private var durationMenu:some View {

@@ -104,7 +104,7 @@ struct PixelBubblePaletteSheet:View{
                 }
             }
         }.background(accountSheetBackground.ignoresSafeArea(.container,edges:.bottom))
-            .presentationDetents([.custom(PixelBubblePaletteDetent.self)])
+            .presentationDetents([.custom(PixelBubblePaletteDetent.self)]).pixelBottomSheetLayout([.palette], grabber: false, dim: false)
             .presentationDragIndicator(.hidden)
             .presentationCornerRadius(38)
             .presentationContentInteraction(.scrolls)

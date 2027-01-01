@@ -82,8 +82,9 @@ struct AccountGlyph: View {
     }
 }
 struct AccountCircleButton: View {
-    var icon: AccountIcon; var label:String; var tint:Color?=nil; var foreground:Color = pixelInk; var action:()->Void
-    var body:some View {Button(action:action){AccountGlyph(icon:icon,color:foreground,size:24).frame(width:44,height:44).pixelGlass(Circle(),tint:tint,interactive:true)}.buttonStyle(.plain).accessibilityLabel(label)}
+    var icon: AccountIcon; var label:String; var tint:Color?=nil; var foreground:Color = pixelInk; var useAccentIconInk = true; var action:()->Void
+    private var glyphInk: Color { tint != nil && useAccentIconInk ? pixelAccentActionIconInk : foreground }
+    var body:some View {Button(action:action){AccountGlyph(icon:icon,color:glyphInk,size:24).frame(width:44,height:44).pixelGlass(Circle(),tint:tint,interactive:true)}.buttonStyle(.plain).accessibilityLabel(label)}
 }
 struct AccountPill: View {
     var text:String; var color:Color = pixelInk; var action:()->Void
@@ -293,7 +294,7 @@ struct ProfileView:View {
                 section([("Ajuda e feedback",.help)])
                 Group {
                     AccountCard{NavigationLink{AccountUnavailable(title:"Conta Pixel",detail:"O perfil e as preferências são salvos localmente neste protótipo.")}label:{AccountRow(title:"Conta Pixel",icon:.infinity,subtitle:"Gerencie suas experiências no Pixel e em seus dispositivos.")}.buttonStyle(.plain)}
-                    AccountCard{VStack(alignment:.leading,spacing:18){Text("Também do Pixel").font(.system(size:15));HStack(spacing:0){ForEach([("Comunidades",AccountIcon.people),("Conversas",.chat),("Eventos",.calendar),("Perfil",.lists)],id:\.0){item in NavigationLink{AccountUnavailable(title:item.0)}label:{VStack(spacing:9){AccountGlyph(icon:item.1,size:24).frame(width:46,height:46).background(pixelSurface(0.17),in:Circle());Text(item.0).font(.system(size:12)).lineLimit(1).minimumScaleFactor(0.75)}.frame(maxWidth:.infinity)}.buttonStyle(.plain)}}}.padding(16)}
+                    AccountCard{VStack(alignment:.leading,spacing:18){Text("Também do Pixel").font(.system(size:15));HStack(spacing:0){ForEach([("Conversas",AccountIcon.chat),("Eventos",.calendar),("Perfil",.lists)],id:\.0){item in NavigationLink{AccountUnavailable(title:item.0)}label:{VStack(spacing:9){AccountGlyph(icon:item.1,size:24).frame(width:46,height:46).background(pixelSurface(0.17),in:Circle());Text(item.0).font(.system(size:12)).lineLimit(1).minimumScaleFactor(0.75)}.frame(maxWidth:.infinity)}.buttonStyle(.plain)}}}.padding(16)}
                 }
                 Spacer(minLength:36)
             }.padding(.horizontal,16)}.coordinateSpace(name:"account-main").scrollIndicators(.hidden).modifier(PixelAccountScrollTracking(offset:$offset))
@@ -325,7 +326,7 @@ struct ProfileView:View {
         .onPreferenceChange(AccountHeaderHeightKey.self){headerHeight=$0}
         .onPreferenceChange(AccountProfileHeaderGeometryKey.self){profileHeaderGeometry=$0}
         .ignoresSafeArea(edges:.top)
-    }.toolbar(.hidden,for:.navigationBar).onAppear{migrateProfileRecado(model)}.sheet(isPresented:$moodSheet){AccountMoodSheet()}.sheet(isPresented:$qr){AccountPairingSheet(profileOnly:true)}.fullScreenCover(isPresented:$addAccount){SecurityAddAccount()}.sheet(isPresented:$photo){ProfilePhotoOptions()}}
+    }.toolbar(.hidden,for:.navigationBar).onAppear{migrateProfileRecado(model)}.sheet(isPresented:$moodSheet){AccountMoodSheet()}.sheet(isPresented:$qr){AccountPairingSheet(profileOnly:true)}.fullScreenCover(isPresented:$addAccount){SecurityAddAccount()}.pixelBottomSheet(isPresented:$photo){ProfilePhotoOptions()}}
     private var hero:some View {VStack(spacing:0){
         ZStack(alignment:.top){
             Button{photo=true}label:{Avatar(initials:pixelProfileInitials(model.profile.name),color:avatarIndex%5,size:120,photoJPEG:model.profile.photoJPEG).padding(.top,36)}.buttonStyle(.plain).accessibilityLabel("Alterar foto do perfil")

@@ -486,7 +486,7 @@ private struct GroupInviteForwardView: View {
                     .lineLimit(1).truncationMode(.tail)
             }
             Spacer(minLength:6)
-            PixelRoundButton(icon:"paperplane.fill",size:48,glyph:21,color:.black,tint:accent,label:"Encaminhar na demonstração"){send()}
+            PixelRoundButton(icon:"paperplane.fill",size:48,glyph:21,color:pixelAccentActionIconInk,tint:accent,label:"Encaminhar na demonstração"){send()}
                 .opacity(total==0 ? 0.45:1).disabled(total==0)
         }
         .padding(.horizontal,20).padding(.vertical,12)

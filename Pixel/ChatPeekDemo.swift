@@ -598,5 +598,5 @@ struct ContextListsDemo:View{
         AccountCard(sheet:true){ForEach(model.chatLists.filter{!$0.standard}){list in Button{if chosen.contains(list.id){chosen.remove(list.id)}else{chosen.insert(list.id)}}label:{AccountChoiceRow(title:list.title,selected:chosen.contains(list.id))}.buttonStyle(.plain);AccountDivider()}}
         if model.chatLists.allSatisfy(\.standard){AccountNote(text:"Crie uma lista personalizada em Conta → Listas para adicionar contatos.")}
         Spacer()
-    }.padding(16).background(accountSheetBackground).presentationDetents([.medium,.large]).presentationCornerRadius(38).onAppear{chosen=Set(model.chatLists.filter{$0.members.contains(chat.id)}.map(\.id))}}
+    }.padding(16).background(accountSheetBackground).presentationDetents([.medium,.large]).pixelBottomSheetLayout([.medium,.large]).presentationCornerRadius(38).onAppear{chosen=Set(model.chatLists.filter{$0.members.contains(chat.id)}.map(\.id))}}
 }

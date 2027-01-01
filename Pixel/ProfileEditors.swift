@@ -88,7 +88,7 @@ struct ProfileUsernameView:View{
             }
         }
         .sheet(isPresented:$edit){ProfileUsernameEditor()}
-        .sheet(isPresented:$audience){
+        .pixelBottomSheet(isPresented:$audience){
             ProfileAudienceSheet(title:"Nome de usuário",selection:model.profile.usernameAudience ?? "Todos"){model.profile.usernameAudience=$0}
         }
         .alert("Nome de usuário",isPresented:$info){Button("OK",role:.cancel){}}message:{
@@ -159,7 +159,7 @@ private struct ProfileAudienceSheet:View{
             }.padding(.horizontal,16)
             AccountNote(text:"A seleção é local. O Pixel ainda não compartilha seu perfil com outras contas.")
             Spacer(minLength:0)
-        }.background(accountSheetBackground).presentationDetents([.medium,.large]).presentationCornerRadius(38)
+        }.background(accountSheetBackground).presentationDetents([.medium,.large]).pixelBottomSheetLayout([.medium,.large]).presentationCornerRadius(38)
     }
 }
 
@@ -188,7 +188,7 @@ struct ProfilePhotoOptions:View{
             }.padding(.horizontal,18).padding(.top,4)
             Spacer(minLength:0)
         }.frame(maxWidth:.infinity,maxHeight:.infinity).background(accountSheetBackground)
-            .presentationDetents([.medium]).presentationCornerRadius(38)
+            .presentationDetents([.medium]).pixelBottomSheetLayout([.medium]).presentationCornerRadius(38)
             .sheet(isPresented:$gallery,onDismiss:{if picked{dismiss()}}){
                 GroupPhotoLibrary(title:"Foto do perfil"){data in save(data)}
             }
@@ -375,7 +375,7 @@ struct ProfileLinksView:View{
                 model.profile.links=all
             }
         }
-        .sheet(isPresented:$privacy){
+        .pixelBottomSheet(isPresented:$privacy){
             ProfileAudienceSheet(title:"Privacidade dos links",selection:audience){audience=$0}
         }
     }

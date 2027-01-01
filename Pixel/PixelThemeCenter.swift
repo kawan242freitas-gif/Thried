@@ -304,7 +304,7 @@ private struct PixelThemeEditor:View{
     @State private var notice:String?
     private var canSave:Bool{draft.validated && !loadingPhoto}
     var body:some View{
-        AccountPage("Criar tema",right:{
+        AccountPage("Criar tema",headerTopPadding:14,right:{
             Button("Salvar"){commit()}.font(.subheadline.weight(.semibold)).foregroundStyle(accent).disabled(!canSave)
         }){
             VStack(alignment:.leading,spacing:18){

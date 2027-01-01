@@ -29,6 +29,9 @@ let pixelInk = pixelAdaptiveColor(dark: 0xFFFFFF, light: 0x171717)
 // Ink for accent-filled primary actions: keep original dark appearance,
 // while contrasting against the darker accessible accent in light mode.
 let pixelAccentButtonInk = pixelAdaptiveColor(dark: 0x000000, light: 0xFFFFFF)
+// Icon-only colored action buttons use white in both appearances.
+// Text buttons retain their existing, separate foreground policy.
+let pixelAccentActionIconInk: Color = .white
 let pixelDefaultAccent = 0x1FC25C
 let pixelSelectionSurface = pixelAdaptiveColor(dark: 0x0D3026, light: 0xD9F1E6)
 let pixelSelectionInk = pixelAdaptiveColor(dark: 0xD1FAD1, light: 0x165B40)
@@ -122,16 +125,10 @@ extension View {
     func pixelGlass<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = false) -> some View { modifier(PixelGlass(shape: shape,tint:tint,interactive:interactive)) }
 }
 struct PixelRoundButton: View {
-    let icon: String; var size: CGFloat = 44; var glyph: CGFloat = 23; var color: Color = pixelInk; var tint: Color? = nil
+    let icon: String; var size: CGFloat = 44; var glyph: CGFloat = 23; var color: Color = pixelInk; var tint: Color? = nil; var useAccentIconInk = true
     let label: String; let action: () -> Void
-    private var glyphColor:Color{
-        // A tinted pink add button uses a white plus in both appearances.
-        // Neutral composer add buttons retain the current adaptive ink.
-        guard icon=="plus",let tint else{return color}
-        var hue:CGFloat=0,saturation:CGFloat=0,brightness:CGFloat=0,alpha:CGFloat=0
-        if UIColor(tint).getHue(&hue,saturation:&saturation,brightness:&brightness,alpha:&alpha),
-           hue>=0.86,saturation>=0.20,brightness>=0.30{return .white}
-        return color
+    private var glyphColor: Color {
+        tint != nil && useAccentIconInk ? pixelAccentActionIconInk : color
     }
     var body: some View {
         Button(action: action) { PixelControlGlyph(name:icon,size:glyph,color:glyphColor).frame(width:size,height:size).pixelGlass(Circle(),tint:tint,interactive:true).frame(minWidth:44,minHeight:44).contentShape(Rectangle()) }

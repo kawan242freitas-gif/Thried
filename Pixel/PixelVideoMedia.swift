@@ -216,7 +216,7 @@ struct PixelPhotoSourceMenu:View{
             }
             if loading{ProgressView("Carregando foto…")}
             Spacer()
-        }.padding(16).background(accountSheetBackground).presentationDetents([.height(335),.large]).presentationCornerRadius(38)
+        }.padding(16).background(accountSheetBackground).presentationDetents([.height(335),.large]).pixelBottomSheetLayout([.height(335),.large]).presentationCornerRadius(38)
         .fullScreenCover(isPresented:$camera,onDismiss:{if let data=pending{pending=nil;onPhoto(data);dismiss()}}){PixelCameraCapture(onPhoto:{pending=$0})}
         .onChange(of:picker){_,item in
             guard let item else{return}

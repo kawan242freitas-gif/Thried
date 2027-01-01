@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 // Unicode sequences rather than image assets: iOS supplies every emoji glyph.
 // The local catalog gives us searchable names/categories and skin-tone variants
@@ -70,7 +71,7 @@ struct PixelEmojiPicker:View{
             let height=min(available,expanded ? max(420,geo.size.height-45):420)
             ZStack(alignment:.bottom){
                 if onClose == nil{
-                    Color.black.opacity(0.48).ignoresSafeArea().contentShape(Rectangle())
+                    Color.clear.ignoresSafeArea().contentShape(Rectangle())
                         .onTapGesture{close()}.accessibilityHidden(true)
                 }
                 panel.frame(height:height)
@@ -215,4 +216,44 @@ struct PixelEmojiPicker:View{
         if let onClose{onClose()}else{dismiss()}
     }
     private func choose(_ emoji:String){searchFocused=false;onChoose(emoji);close()}
+}
+
+
+/// Over media, use the existing view hierarchy rather than another native
+/// sheet: this guarantees there is no opaque system card between the photo
+/// and the picker. A clear hit target closes the picker on an outside tap.
+struct PixelEmojiInlineOverlay: View {
+    let current: String
+    let onClose: () -> Void
+    let onChoose: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var keyboardTop: CGFloat?
+
+    var body: some View {
+        GeometryReader { geo in
+            let keyboardInset = keyboardTop.map { max(0, geo.frame(in: .global).maxY - $0) } ?? 0
+            ZStack(alignment: .bottom) {
+                Color.clear.contentShape(Rectangle()).ignoresSafeArea()
+                    .onTapGesture(perform: onClose)
+                    .accessibilityHidden(true)
+                PixelEmojiPicker(current: current, onClose: onClose, onChoose: onChoose)
+                    .padding(.bottom, keyboardInset)
+                    .accessibilityAction(.escape) { onClose() }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
+                  let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                    .filter({ $0.activationState == .foregroundActive }).flatMap(\.windows).first(where: { $0.isKeyWindow }) else { return }
+            let local = window.convert(frame, from: window.screen.coordinateSpace)
+            let overlap = window.bounds.intersection(local)
+            let docked = !overlap.isNull && overlap.height >= 100 && overlap.width >= window.bounds.width * 0.8 && local.maxY >= window.bounds.maxY - 3
+            let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0.25
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: duration)) { keyboardTop = docked ? local.minY : nil }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { keyboardTop = nil }
+        }
+    }
 }

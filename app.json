@@ -2,10 +2,10 @@
   "expo": {
     "name": "Thried",
     "slug": "pixel-messenger-ios",
-    "version": "0.1.17",
+    "version": "0.1.18",
     "ios": {
       "bundleIdentifier": "com.pixel.messenger.ios",
-      "buildNumber": "18"
+      "buildNumber": "19"
     },
     "extra": {
       "eas": {

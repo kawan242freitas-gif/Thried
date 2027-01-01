@@ -113,7 +113,7 @@ private struct PixelTranslationLegacy:View {
             AccountPrimaryButton(title:"Traduzir"){native=true}.padding(.horizontal,16)
             Spacer()
         }.padding(.top,16).background(accountSheetBackground)
-            .presentationDetents([.height(245),.large]).presentationCornerRadius(35)
+            .presentationDetents([.height(245),.large]).pixelBottomSheetLayout([.height(245),.large], radius: 35).presentationCornerRadius(35)
             .modifier(PixelMessageTranslation(presented:$native,text:text))
     }
 }
@@ -159,7 +159,7 @@ private struct PixelTranslationOptions18:View {
             }
             Spacer(minLength:0)
         }.padding(.top,15).background(accountSheetBackground)
-            .presentationDetents([.height(385),.large]).presentationCornerRadius(36).presentationDragIndicator(.hidden)
+            .presentationDetents([.height(385),.large]).pixelBottomSheetLayout([.height(385),.large], radius: 36, grabber: false).presentationCornerRadius(36).presentationDragIndicator(.hidden)
             .onAppear{source=PixelTranslationLanguage.detected(in:text)}
             .sheet(item:$route){value in
                 PixelTranslationLanguagePicker(title:value.rawValue,selected:value == .from ? source:target){language in

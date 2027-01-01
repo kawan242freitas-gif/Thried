@@ -142,6 +142,7 @@ struct Conversation: Identifiable, Codable, Equatable {
     var pinned: Bool? = nil
     var pinnedAt: Date? = nil
     var pinnedMessageID:UUID?=nil
+    // Retained only for backwards-compatible decoding of old group records.
     var communityID: UUID? = nil
     var lastActivityAt: Date? = nil
     // Optional for backwards-compatible decoding of previously saved conversations.
@@ -289,7 +290,7 @@ struct PixelProfile: Codable { var name = "Meu perfil"; var handle = "pixel"; va
         self.defaults = defaults
         if let data=defaults.data(forKey:"pixel.status.inbox.v1"),let saved=try? JSONDecoder().decode(PixelStatusInbox.self,from:data){statusInbox=saved}
         pruneIncomingStatuses()
-        if let data=defaults.data(forKey:"pixel.lists.v1"),let saved=try? JSONDecoder().decode([PixelChatList].self,from:data){chatLists=saved}
+        if let data=defaults.data(forKey:"pixel.lists.v1"),let saved=try? JSONDecoder().decode([PixelChatList].self,from:data){chatLists=saved.filter { !($0.standard && $0.id == "communities") }}
         restoreHistory(at:historyURL)
         restoreOwnStatuses()
         if let data = defaults.data(forKey: "pixel.profile.v1"), let saved = try? JSONDecoder().decode(PixelProfile.self, from: data) { profile = saved }
@@ -504,7 +505,6 @@ struct PixelProfile: Codable { var name = "Meu perfil"; var handle = "pixel"; va
     func toggleFavorite(_ id: UUID) { change(id) { $0.favorite.toggle() } }
     func toggleMute(_ id:UUID){change(id){$0.muted = !($0.muted ?? false)}}
     func toggleArchive(_ id: UUID) { change(id) { $0.archived.toggle() } }
-    func setCommunity(_ id: UUID, communityID: UUID?) { change(id) { $0.communityID = communityID } }
     func send(_ text: String, to id: UUID, replyingTo: Message? = nil,messageID:UUID=UUID()) -> Bool {
         let content = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard content.withCString({ pixel_validate_message($0) }), let target=chat(id),target.blocked != true,target.groupPreferences?.leftGroup != true,(!target.isBroadcast || !validBroadcastRecipients(Set(target.broadcastRecipientIDs ?? [])).isEmpty) else { return false }
@@ -714,6 +714,18 @@ struct PixelProfile: Codable { var name = "Meu perfil"; var handle = "pixel"; va
             guard let index=chat.messages.firstIndex(where:{$0.id==message && $0.kind=="location" && $0.locationPreviewJPEG==nil && $0.locationLatitude != nil && $0.locationLongitude != nil}) else{return}
             chat.messages[index].locationPreviewJPEG=data
         }
+    }
+    func marketplaceSellerConversation(id: UUID, name: String) -> UUID? {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty,
+              !(defaults.stringArray(forKey: "pixel.demo.blockedDeletedContacts") ?? []).contains(id.uuidString) else { return nil }
+        if let existing = chat(id) {
+            return existing.isPerson && existing.blocked != true ? existing.id : nil
+        }
+        let conversation = Conversation(id: id, title: clean + " (demonstração)", initials: pixelProfileInitials(clean),
+                                        color: conversations.count % 5, messages: [], lastActivityAt: Date())
+        conversations.insert(conversation, at: 0)
+        return save() ? id : nil
     }
     func createConversation(_ name: String, isGroup: Bool = false) -> UUID? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines); guard !name.isEmpty else { return nil }

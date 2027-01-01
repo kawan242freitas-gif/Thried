@@ -1,6 +1,6 @@
 # Thried iOS
 
-Aplicativo de mensagens para iPhone e iPad, desenvolvido em SwiftUI nativo, com componentes Rust. Versão **0.1.17**, build **18**.
+Aplicativo de mensagens para iPhone e iPad, desenvolvido em SwiftUI nativo, com componentes Rust. Versão **0.1.18**, build **19**.
 
 ## Estrutura
 - `Pixel/`: interface, recursos e persistência local.
@@ -22,9 +22,11 @@ xcodegen generate
 O IPA gerado não possui assinatura. A instalação em dispositivo exige assinatura e provisionamento compatíveis. O bundle identifier é `com.pixel.messenger.ios`.
 
 ## Limitações
-A versão atual usa dados locais e recursos demonstrativos. Não há entrega real de mensagens, servidor conectado, pagamentos reais, backup na nuvem nem criptografia ponta a ponta.
+A versão atual usa dados locais e recursos demonstrativos, incluindo o Marketplace. Os anúncios, fotos e DMs ficam neste dispositivo até a integração de um servidor. Não há entrega real de mensagens, servidor conectado, pagamentos reais, backup na nuvem nem criptografia ponta a ponta.
 
 ## Versão
-Consulte [CHANGELOG-0.1.17.md](CHANGELOG-0.1.17.md) para as mudanças da versão.
+Consulte [CHANGELOG-0.1.18.md](CHANGELOG-0.1.18.md) para as mudanças da versão.
+
+O histórico é versionado com commits e tags Git (por exemplo, `v0.1.17` e `v0.1.18`). Cada tag representa o código da respectiva compilação.
 
 Credenciais, dados pessoais, arquivos compilados e capturas de tela de teste não fazem parte do repositório.

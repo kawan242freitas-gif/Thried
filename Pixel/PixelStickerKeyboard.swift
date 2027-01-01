@@ -88,8 +88,8 @@ struct PixelStickerKeyboard:View {
             .clipped()
             .sheet(isPresented:$searchSheet,onDismiss:{query="";searching=false}){fullSearch}
             .sheet(isPresented:$catalog){PixelStickerCatalogView(library:library,contact:contact,onSend:onSend)}
-            .sheet(isPresented:$packChooser){PixelStickerPackChooser(library:library,ids:selected){selected.removeAll();selecting=false}}
-            .sheet(item:$detail){asset in
+            .pixelBottomSheet(isPresented:$packChooser){PixelStickerPackChooser(library:library,ids:selected){selected.removeAll();selecting=false}}
+            .pixelBottomSheet(item:$detail){asset in
                 PixelStickerKeyboardDetail(library:library,asset:asset,contact:contact,onSend:onSend,onEdit:{detail=nil;DispatchQueue.main.asyncAfter(deadline:.now()+0.32){editingAsset=asset}})
             }
             .fullScreenCover(isPresented:$create){PixelStickerEditor(library:library,contact:contact,initial:nil,onSend:onSend)}
@@ -364,7 +364,7 @@ struct PixelStickerPackChooser:View{
     var body:some View{
         VStack(spacing:22){
             AccountHeader(title:target ?? "Adicionar a pacote de figurinhas",left:.close,action:{if target != nil{target=nil}else{dismiss()}}){
-                if let target {AccountCircleButton(icon:.check,label:"Concluir",tint:pixelGreen,foreground:.black){library.add(checked,to:target);finished();dismiss()}}
+                if let target {AccountCircleButton(icon:.check,label:"Concluir",tint:pixelGreen,foreground:pixelAccentActionIconInk){library.add(checked,to:target);finished();dismiss()}}
             }
             if let target {
                 let choices=library.assets.filter{$0.pack==target || ids.contains($0.id)}
@@ -388,7 +388,7 @@ struct PixelStickerPackChooser:View{
                 Spacer()
             }
         }.padding(.top,14).background(accountSheetBackground)
-            .presentationDetents([.medium,.large]).presentationCornerRadius(34)
+            .presentationDetents([.medium,.large]).pixelBottomSheetLayout([.medium,.large], radius: 34).presentationCornerRadius(34)
             .alert("Novo pacote",isPresented:$naming){
                 TextField("Nome",text:$newName)
                 Button("Criar"){let name=newName.trimmingCharacters(in:.whitespacesAndNewlines);if !name.isEmpty{target=String(name.prefix(50));checked=ids}}
@@ -421,7 +421,7 @@ struct PixelStickerKeyboardDetail:View{
             }
             Spacer(minLength:0)
         }.padding(16).padding(.top,5).background(accountSheetBackground)
-            .presentationDetents([.height(420),.large]).presentationCornerRadius(36)
+            .presentationDetents([.height(420),.large]).pixelBottomSheetLayout([.height(420),.large], radius: 36).presentationCornerRadius(36)
             .confirmationDialog("Remover figurinha?",isPresented:$remove,titleVisibility:.visible){
                 Button("Remover",role:.destructive){library.remove([asset.id]);dismiss()};Button("Cancelar",role:.cancel){}
             }
@@ -487,7 +487,7 @@ struct PixelStickerCatalogView:View{
             }
         }.foregroundStyle(pixelInk).padding(16).padding(.top,18).background(accountSheetBackground)
             .presentationDetents([.large]).presentationCornerRadius(36)
-            .sheet(isPresented:Binding(get:{detail != nil},set:{if !$0{detail=nil}})){
+            .pixelBottomSheet(isPresented:Binding(get:{detail != nil},set:{if !$0{detail=nil}})){
                 if let detail{detailSheet(detail)}
             }
             .sheet(isPresented:$forwarding){GroupMediaForwardSheet(groupID:UUID(),messages:toShare){if $0{forwarding=false}}}
@@ -519,6 +519,6 @@ struct PixelStickerCatalogView:View{
             }
             ScrollView(.horizontal){HStack(spacing:20){ForEach(library.assets.filter{$0.pack==name}){asset in PixelStickerTile(library:library,asset:asset).frame(width:72,height:72)}}}.scrollIndicators(.hidden)
             Button{detail=nil;DispatchQueue.main.asyncAfter(deadline:.now()+0.32){removeName=name}}label:{Text("Remover").font(.headline).foregroundStyle(.red).frame(maxWidth:.infinity).frame(height:48).pixelGlass(Capsule())}.buttonStyle(.plain)
-        }.padding(16).background(accountSheetBackground).presentationDetents([.height(272),.medium]).presentationCornerRadius(34)
+        }.padding(16).background(accountSheetBackground).presentationDetents([.height(272),.medium]).pixelBottomSheetLayout([.height(272),.medium], radius: 34).presentationCornerRadius(34)
     }
 }

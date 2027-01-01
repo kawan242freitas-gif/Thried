@@ -126,14 +126,14 @@ private struct ContactDetailContent: View {
             ContactIdentitySheet(id:id,onConversation:{openIdentityChat=true;showIdentity=false},onCall:{kind in pendingIdentityCall=kind;showIdentity=false})
         }
         .sheet(isPresented:$showAddGroup){ContactGroupPicker(contactID:id)}
-        .sheet(isPresented:$showSavePhotos){PixelConversationSavePhotosSheet(id:id)}
+        .pixelBottomSheet(isPresented:$showSavePhotos){PixelConversationSavePhotosSheet(id:id)}
         .sheet(isPresented:$showCreateGroup){
             GroupCreationDemo(initialMembers:[id]){newID in
                 DispatchQueue.main.asyncAfter(deadline:.now()+0.35){directChatRoute=newID}
             }
         }
-        .sheet(isPresented:$showExport){
-            if let chat{ChatExportOptions(chat:chat){_ in}.presentationDetents([.height(370),.large])}
+        .pixelBottomSheet(isPresented:$showExport){
+            if let chat{ChatExportOptions(chat:chat){_ in}.presentationDetents([.height(370),.large]).pixelBottomSheetLayout([.height(370),.large])}
         }
         .sheet(isPresented:$showNotifications){PixelNavigationStack{AccountConversationNotifications(id:id)}}.sheet(isPresented:$showTemporary){PixelNavigationStack{AccountChoicePage(title:"Mensagens temporárias",heading:"Duração",options:["Desativada","24 horas","7 dias","90 dias"],selected:Binding(get:{temporaryDuration},set:{duration in var values=(try? JSONDecoder().decode([String:String].self,from:temporaryData)) ?? [:];values[id.uuidString]=duration;if let encoded=try? JSONEncoder().encode(values){temporaryData=encoded}}),note:"Preferência salva apenas para esta conversa. Nenhuma mensagem será apagada automaticamente nesta prévia.",keepTab:false,headerTopPadding:14)}}.sheet(isPresented:$showLanguage){ChatLanguageSheet(selection:$transcriptionLanguage)}.sheet(isPresented:$editing){EditContactSheet(id:id)}.onChange(of:chat == nil){_,gone in if gone {dismiss()}}.alert(notice,isPresented:$noticeOpen){Button("OK",role:.cancel){}}message:{Text("Recurso de demonstração local; serviços de rede ainda não conectados.")}.alert("Limpar conversa?",isPresented:$confirmClear){Button("Cancelar",role:.cancel){};Button("Limpar",role:.destructive){model.clearConversation(id)}}message:{Text("As mensagens locais desta conversa serão removidas.")}
         .alert(chat?.blocked==true ? "Desbloquear contato?":"Bloquear contato?",isPresented:$confirmBlock){Button("Cancelar",role:.cancel){};Button(chat?.blocked==true ? "Desbloquear":"Bloquear",role:.destructive){model.toggleBlock(id)}}message:{Text("A preferência é salva apenas neste protótipo local.")}
@@ -143,7 +143,7 @@ private struct ContactDetailContent: View {
             Button("Cancelar",role:.cancel){}
         }message:{Text("Nenhuma mensagem será compartilhada. Esta ação afeta somente o protótipo local.")}
         .alert("Denúncia registrada localmente",isPresented:$reportComplete){Button("OK",role:.cancel){}}
-        .sheet(isPresented:$changeLock){LockChangeSheet(id:id){DispatchQueue.main.asyncAfter(deadline:.now()+0.25){dismiss()}}}
+        .pixelBottomSheet(isPresented:$changeLock){LockChangeSheet(id:id){DispatchQueue.main.asyncAfter(deadline:.now()+0.25){dismiss()}}}
         .sheet(isPresented:$showStarred){PixelNavigationStack{AccountStarredView(conversationID:id)}}
         .sheet(isPresented:$showMedia){PixelNavigationStack{
             AccountPage("Mídia, links e docs",right:{EmptyView()}){

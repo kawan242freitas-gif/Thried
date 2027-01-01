@@ -36,7 +36,7 @@ struct GroupListMembershipSheet: View {
         }
         .background(accountSheetBackground)
         .presentationCornerRadius(38)
-        .presentationDetents(seenIntro ? (customLists.isEmpty ? [.large] : [.medium, .large]) : [.custom(PixelListsIntroductionDetent.self)])
+        .presentationDetents(seenIntro ? (customLists.isEmpty ? [.large] : [.medium, .large]) : [.custom(PixelListsIntroductionDetent.self)]).pixelBottomSheetLayout(seenIntro ? (customLists.isEmpty ? [.large] : [.medium, .large]) : [.groupIntro], grabber: false)
         .presentationDragIndicator(.hidden)
         .onAppear { loadSelection() }
         .onChange(of: model.chat(id) == nil) { _, missing in if missing { dismiss() } }
@@ -108,7 +108,7 @@ struct GroupListMembershipSheet: View {
     private var selector: some View {
         VStack(spacing: 0) {
             AccountHeader(title: "Adicionar à lista", left: .close, leftLabel: "Cancelar", action: { dismiss() }) {
-                AccountCircleButton(icon: .check, label: "Concluir", tint: accent, foreground: .black) { saveSelection() }
+                AccountCircleButton(icon: .check, label: "Concluir", tint: accent, foreground:pixelAccentActionIconInk) { saveSelection() }
             }.padding(.top, 14)
 
             ScrollView {
