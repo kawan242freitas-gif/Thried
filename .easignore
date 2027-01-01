@@ -1,0 +1,11 @@
+.local-toolchain/
+core-rust/target/
+.git/
+Native/
+build/
+dist/
+node_modules/
+*.p12
+*.mobileprovision
+*.p8
+.env*

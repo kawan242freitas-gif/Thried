@@ -1,0 +1,18 @@
+.DS_Store
+build/
+dist/
+Native/
+core-rust/target/
+*.xcodeproj/
+*.xcuserdata/
+*.p12
+*.mobileprovision
+.local-toolchain/
+
+# Credenciais e arquivos locais
+.env*
+*.p8
+*.pem
+*.ipa
+node_modules/
+*.xcuserstate

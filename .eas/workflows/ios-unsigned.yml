@@ -1,0 +1,86 @@
+name: Pixel iOS - IPA sem assinatura
+on:
+  workflow_dispatch: {}
+jobs:
+  compile_ios:
+    name: Compilar Swift e Rust para iPhone
+    runs_on: macos-medium
+    image: macos-tahoe-26.6-xcode-27.2
+    steps:
+      - uses: eas/checkout
+      - name: Preparar XcodeGen e Rust
+        run: |
+          set -e
+          command -v xcodegen >/dev/null || brew install xcodegen
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/pixel-rustup-init.sh
+            sh /tmp/pixel-rustup-init.sh -y --no-modify-path --profile minimal --default-toolchain 1.101.0
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup override set 1.101.0
+          rustup target add aarch64-apple-ios
+      - name: Testar persistencia incremental
+        run: |
+          swiftc Pixel/PixelChatDatabase.swift tests/ChatDatabaseSmoke.swift -lsqlite3 -o /tmp/pixel-history-tests
+          /tmp/pixel-history-tests
+      - name: Testar gestos da galeria
+        run: |
+          printf 'import Foundation\n' > /tmp/PixelPanelStops.swift
+          sed -n '/^struct PixelPanelStops {/,/^}/p' Pixel/PixelChatAttachments.swift >> /tmp/PixelPanelStops.swift
+          swiftc /tmp/PixelPanelStops.swift tests/AttachmentGestureSmoke.swift -o /tmp/pixel-gallery-tests
+          /tmp/pixel-gallery-tests
+      - name: Testar retorno do menu Documento
+        run: |
+          printf 'import Foundation\n' > /tmp/PixelDocumentStep.swift
+          sed -n '/^private enum PixelDocumentStep:/,/^}/p' Pixel/ChatView.swift | sed 's/^private enum/enum/' >> /tmp/PixelDocumentStep.swift
+          swiftc /tmp/PixelDocumentStep.swift tests/DocumentReturnSmoke.swift -o /tmp/pixel-document-tests
+          /tmp/pixel-document-tests
+      - name: Testar geometria das conversas Thried
+        run: |
+          printf 'import Foundation\n' > /tmp/PixelConversationAvatarSizing.swift
+          sed -n '/^enum PixelConversationAvatarSizing{/,/^}/p' Pixel/RootView.swift >> /tmp/PixelConversationAvatarSizing.swift
+          swiftc /tmp/PixelConversationAvatarSizing.swift tests/ThriedLayoutSmoke.swift -o /tmp/thried-layout-tests
+          /tmp/thried-layout-tests
+      - name: Testar geometria da paleta de cores
+        run: |
+          printf 'import Foundation\n' > /tmp/PixelBubblePaletteLayout.swift
+          sed -n '/^struct PixelBubblePaletteLayout {/,/^}/p' Pixel/PixelBubblePaletteSheet.swift >> /tmp/PixelBubblePaletteLayout.swift
+          swiftc /tmp/PixelBubblePaletteLayout.swift tests/BubblePaletteLayoutSmoke.swift -o /tmp/pixel-palette-tests
+          /tmp/pixel-palette-tests
+      - name: Testar geometria do novo filtro de conversas
+        run: |
+          printf 'import Foundation\n' > /tmp/PixelChatsTitleGeometry.swift
+          sed -n '/^struct PixelChatsTitleGeometry {/,/^}/p' Pixel/RootView.swift >> /tmp/PixelChatsTitleGeometry.swift
+          swiftc /tmp/PixelChatsTitleGeometry.swift tests/ChatFilterTitleSmoke.swift -o /tmp/thried-filter-tests
+          /tmp/thried-filter-tests
+      - name: Testar fidelidade da geometria de previas
+        run: |
+          printf 'import Foundation\n' > /tmp/PixelChatPeekGeometry.swift
+          sed -n '/^enum PixelChatPresentationGeometry {/,/^}/p' Pixel/ChatPeekDemo.swift >> /tmp/PixelChatPeekGeometry.swift
+          sed -n '/^struct PixelChatPeekGeometry {/,/^}/p' Pixel/ChatPeekDemo.swift >> /tmp/PixelChatPeekGeometry.swift
+          sed -n '/^struct PixelChatPeekHistoryPlan {/,/^}/p' Pixel/ChatPeekDemo.swift >> /tmp/PixelChatPeekGeometry.swift
+          swiftc /tmp/PixelChatPeekGeometry.swift tests/ChatPeekLayoutSmoke.swift -o /tmp/thried-peek-tests
+          /tmp/thried-peek-tests
+      - name: Testar transicao exclusiva teclado e figurinhas
+        run: |
+          printf 'import Foundation\n' > /tmp/PixelStickerHandoffGeometry.swift
+          sed -n '/^enum PixelStickerKeyboardPhase:Equatable{/,/^}/p' Pixel/ChatView.swift >> /tmp/PixelStickerHandoffGeometry.swift
+          sed -n '/^struct PixelStickerHandoffGeometry {/,/^}/p' Pixel/ChatView.swift >> /tmp/PixelStickerHandoffGeometry.swift
+          swiftc /tmp/PixelStickerHandoffGeometry.swift tests/StickerKeyboardHandoffSmoke.swift -o /tmp/pixel-sticker-handoff-tests
+          /tmp/pixel-sticker-handoff-tests
+      - name: Testar colecao e preferencias de temas
+        run: |
+          swiftc Pixel/PixelThemeCollection.swift tests/ThemeCollectionSmoke.swift -o /tmp/thried-theme-tests
+          /tmp/thried-theme-tests
+      - name: Compilar IPA para aparelho fisico
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          chmod +x scripts/build-unsigned-ipa.sh scripts/build-rust-ios.sh
+          ./scripts/build-unsigned-ipa.sh
+          shasum -a 256 dist/PixelMessenger-unsigned.ipa
+      - uses: eas/upload_artifact
+        with:
+          type: other
+          name: Pixel-iOS-unsigned
+          path: dist/PixelMessenger-unsigned.ipa
