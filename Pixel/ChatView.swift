@@ -1236,7 +1236,7 @@ private struct ChatContentView: View {
                 if scrollNearBottom || historyFollowPending{scheduleHistoryFollow(reader)}
             }
             .background{
-                PixelWallpaper(choice:wallpaperChoice,imageData:wallpaperPhoto,brightness:wallpaperBrightness,pattern:wallpaperPattern,parallax:true)
+                PixelWallpaper(choice:wallpaperChoice,imageData:wallpaperPhoto,brightness:wallpaperBrightness,pattern:wallpaperPattern,parallax:true,animateLive:true)
                     .ignoresSafeArea()
             }
         }

@@ -41,8 +41,32 @@ struct PixelUnreadTabIcon:View {
     var hybridChats=false
     var systemName:String?=nil
     var badgeInk:Color?=nil
+    var separatedCallBadge=false
     @Environment(\.colorScheme) private var scheme
-    var body:some View {
+    private var callBadgeInk:Color{
+        let trait=UITraitCollection(userInterfaceStyle:scheme == .dark ? .dark:.light)
+        let color=UIColor(accent).resolvedColor(with:trait)
+        var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=0
+        guard color.getRed(&r,green:&g,blue:&b,alpha:&a) else{return badgeInk ?? .white}
+        func linear(_ value:CGFloat)->CGFloat{value<=0.04045 ? value/12.92:pow((value+0.055)/1.055,2.4)}
+        let luminance=0.2126*linear(r)+0.7152*linear(g)+0.0722*linear(b)
+        return luminance<=0.19 ? .white:.black
+    }
+    @ViewBuilder var body:some View {
+        if separatedCallBadge && count>0{
+            let layout=PixelCallBadgeGeometry(count:count)
+            ZStack(alignment:.topLeading){
+                (systemName.map{Image(systemName:$0)} ?? Image(asset)).renderingMode(.template)
+                    .foregroundStyle(scheme == .dark ? Color.white:Color.black)
+                    .frame(width:layout.iconWidth,height:layout.iconHeight)
+                    .offset(x:layout.iconX,y:layout.iconY)
+                Text(pixelUnreadLabel(count)).font(.system(size:11,weight:.medium))
+                    .foregroundStyle(callBadgeInk).monospacedDigit()
+                    .frame(width:layout.badgeWidth,height:layout.badgeHeight)
+                    .background(accent,in:Capsule())
+                    .offset(x:layout.badgeX,y:layout.badgeY)
+            }.frame(width:layout.width,height:layout.height,alignment:.topLeading)
+        }else{
         ZStack(alignment:.topTrailing){
             (systemName.map{Image(systemName:$0)} ?? Image(asset)).renderingMode(.template)
                 .foregroundStyle(hybridChats && asset == "NavChatsSelected" ? accent:(scheme == .dark ? Color.white:Color.black)).frame(width:32,height:28)
@@ -61,9 +85,10 @@ struct PixelUnreadTabIcon:View {
                     .offset(x:0,y:0)
             }
         }.frame(width:38,height:32)
+        }
     }
-    @MainActor static func image(asset:String,count:Int,dotOnly:Bool,accent:Color,scheme:ColorScheme,hybridChats:Bool=false,systemName:String?=nil,badgeInk:Color?=nil)->Image{
-        let renderer=ImageRenderer(content:Self(asset:asset,count:count,dotOnly:dotOnly,accent:accent,hybridChats:hybridChats,systemName:systemName,badgeInk:badgeInk).environment(\.colorScheme,scheme))
+    @MainActor static func image(asset:String,count:Int,dotOnly:Bool,accent:Color,scheme:ColorScheme,hybridChats:Bool=false,systemName:String?=nil,badgeInk:Color?=nil,separatedCallBadge:Bool=false)->Image{
+        let renderer=ImageRenderer(content:Self(asset:asset,count:count,dotOnly:dotOnly,accent:accent,hybridChats:hybridChats,systemName:systemName,badgeInk:badgeInk,separatedCallBadge:separatedCallBadge).environment(\.colorScheme,scheme))
         renderer.scale=3
         if let image=renderer.uiImage{return Image(uiImage:image.withRenderingMode(.alwaysOriginal)).renderingMode(.original)}
         return (systemName.map{Image(systemName:$0)} ?? Image(asset)).renderingMode(.template)

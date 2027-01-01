@@ -1,0 +1,36 @@
+# Thried iOS 0.1.20 (build 21)
+- Ligações: badge menor, separado do ícone por espaço reservado e contraste adaptado à cor real da paleta.
+- Status: foto e vídeo em tela cheia, viewport de mídia estável durante o teclado, controles sobrepostos.
+- Marketplace: busca só reaparece por gesto intencional, sem retorno automático por elasticidade; alternância entre lista e vitrine, com preferência salva.
+- Conversas: filtro com animação isolada e linhas estáveis, sem sobreposição ao expandir/recolher.
+- Nova conversa: cabeçalho fixo com blur real durante a rolagem; título, busca e botão de fechar permanecem nítidos.
+- Conta: seis atalhos com fundos coloridos, ícones brancos e cantos arredondados nos modos claro e escuro, mantendo as demais ações.
+- Detalhes de contato e grupo: fundos coloridos com paleta semântica compartilhada, ícones originais brancos e menus preservados.
+- Aparência: contorno de seleção dos ícones do app acompanha o quadrado arredondado; grade estável e seleção de cores continua circular.
+- Aparência: miniatura dinâmica do ícone selecionado substitui o P estático, compartilhando a mesma arte e preferência local da grade de ícones.
+- Tema da conversa: wallpaper padrão Deserto ao entardecer substituído por arte original fotorealista (841 × 1870), preservando as imagens das mensagens de demonstração.
+- Tema da conversa: segundo wallpaper (Oceano de Vidro) usa arte original de vidro azul fluido, inclusive nas prévias e conversa.
+- Tema da conversa: terceiro wallpaper (Noite de Prata) possui paisagem noturna fotorealista original.
+- Tema da conversa: wallpaper 4 (Floresta Esmeralda) atualizado com arte original aprovada.
+- Tema da conversa: wallpaper 5 (Ametista) atualizado com arte original aprovada.
+- Tema da conversa: wallpaper 6 (Maré de Cobre) atualizado com arte original aprovada.
+- Tema da conversa: wallpaper 7 (Abismo Azul) atualizado com arte original aprovada.
+- Tema da conversa e Papel de parede: categoria Urbano para Cidade de Chuva, sem misturar paisagens urbanas com Natureza.
+- Tema da conversa: wallpaper 8 (Cidade de Chuva) atualizado com arte original aprovada.
+- Prévia dos wallpapers estáticos inclui as nove artes na navegação por gestos e indicadores.
+- Tema da conversa: wallpaper 9 (Vale Dourado) atualizado com arte original aprovada.
+- Live: Aurora Boreal adicionada como wallpaper animado original com loop silencioso de 10 segundos; prévias e conversas reproduzem o vídeo, miniaturas usam imagem fixa e a animação respeita Reduzir Movimento e o estado ativo da tela.
+- Live: Chuva na Janela adicionada com gotículas texturizadas, refração, deslocamento e coalescência suaves, em loop silencioso de 10 segundos.
+- Live: Bosque dos Vagalumes adicionado com trajetórias leves e pulsos graduais de luz em loop silencioso de 10 segundos.
+- Live: Cascata de Névoa adicionada com água fluindo, névoa e ondulações em loop silencioso, completando a primeira coleção de quatro wallpapers Live.
+- Tema da conversa: wallpaper Grafite atualizado com arte original aprovada.
+- Tema da conversa: wallpaper Linho Natural atualizado com arte original aprovada.
+- Tema da conversa: wallpaper Bruma atualizado com arte original aprovada.
+- Tema da conversa: wallpaper Argila Rosa atualizado com arte original aprovada.
+- Tema da conversa: wallpaper Rabiscos Thried atualizado com arte original aprovada.
+- Tema da conversa: wallpaper Confete Pastel atualizado com arte original aprovada.
+- Tema da conversa: wallpaper Cosmos de Bolso atualizado com arte original aprovada.
+- Tema da conversa: wallpaper Jardim Encantado atualizado com arte original aprovada.
+- Tema da conversa: wallpaper Horizonte Impossível atualizado com arte original aprovada.
+- Tema da conversa: wallpaper Órbita de Vidro atualizado com arte original aprovada.
+- Tema da conversa: wallpaper Pérola de Pétalas atualizado com arte original aprovada.

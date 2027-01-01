@@ -75,6 +75,8 @@ struct PixelMarketplaceView: View {
     @State private var search = ""
     @State private var scrollOffset: CGFloat = 0
     @State private var scrollState = PixelMarketplaceScrollState()
+    @GestureState private var marketplaceDragging=false
+    @AppStorage("pixel.marketplace.layout.grid") private var showGrid=false
     @State private var headerTitleHeight: CGFloat = 44
     @FocusState private var searchFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -93,10 +95,11 @@ struct PixelMarketplaceView: View {
     }
 
     private var rootVisible: Bool { selected == nil && !showMine && editor == nil }
-    // While near the top, the strip's bottom tracks the scroll content.
-    // Past its travel, reversing direction reveals it as a floating strip.
+    // The search strip responds only to a deliberate drag, never an
+    // elastic rebound or geometry change. Its reserved space animates with
+    // the strip so there is no blank gap beneath the fixed title.
     private var searchStripHeight: CGFloat {
-        scrollState.collapsed && !searchFocused ? max(0, 54 - scrollOffset) : 54
+        scrollState.collapsed && !searchFocused ? 0 : 54
     }
     private var returnEligible: Bool { editor == nil && !searchFocused }
 
@@ -107,9 +110,7 @@ struct PixelMarketplaceView: View {
                 pixelBackground.ignoresSafeArea(.container)
                 ScrollView {
                     VStack(spacing: 0) {
-                        // Full-size reservation stays in the scroll content;
-                        // collapsing the overlay never changes scroll geometry.
-                        Color.clear.frame(height: top + headerTitleHeight + 54 + 16)
+                        Color.clear.frame(height: top + headerTitleHeight + searchStripHeight + 16)
                             .background {
                                 GeometryReader { g in
                                     Color.clear.preference(key: PixelOffsetKey.self, value: -g.frame(in: .named("marketplace-scroll")).minY)
@@ -119,16 +120,36 @@ struct PixelMarketplaceView: View {
                             HStack {
                                 Text(cheapest ? "Menores preços" : "Anúncios recentes").font(.headline)
                                 Spacer()
-                                Image(systemName: "list.bullet").foregroundStyle(pixelMuted).accessibilityHidden(true)
+                                Button{
+                                    withAnimation(reduceMotion ? nil:.easeInOut(duration:0.22)){showGrid.toggle()}
+                                }label:{
+                                    Image(systemName:showGrid ? "square.grid.2x2.fill":"list.bullet")
+                                        .font(.system(size:18,weight:.medium)).foregroundStyle(pixelMuted)
+                                        .frame(width:44,height:32).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                                    .accessibilityLabel(showGrid ? "Alternar para lista":"Alternar para vitrine")
+                                    .accessibilityValue(showGrid ? "Vitrine":"Lista")
                             }.padding(.top, 7).padding(.bottom, 2)
                             if visible.isEmpty {
                                 ContentUnavailableView("Nenhum anúncio encontrado", systemImage: "bag", description: Text("Tente outra busca ou altere os filtros."))
                                     .padding(.top, 30)
                             }
-                            ForEach(visible) { listing in
-                                PixelMarketplaceRow(listing: listing, saved: store.catalog.saved.contains(listing.id),
-                                    onOpen: { selected = listing.id }, onSave: { store.toggleSaved(listing.id) })
+                            Group{
+                                if showGrid{
+                                    LazyVGrid(columns:[GridItem(.flexible(minimum:0),spacing:10),GridItem(.flexible(minimum:0),spacing:10)],spacing:12){
+                                        ForEach(visible){listing in
+                                            PixelMarketplaceGridCard(listing:listing,saved:store.catalog.saved.contains(listing.id),
+                                                onOpen:{selected=listing.id},onSave:{store.toggleSaved(listing.id)})
+                                        }
+                                    }
+                                }else{
+                                    ForEach(visible) { listing in
+                                        PixelMarketplaceRow(listing: listing, saved: store.catalog.saved.contains(listing.id),
+                                            onOpen: { selected = listing.id }, onSave: { store.toggleSaved(listing.id) })
+                                    }
+                                }
                             }
+                            .transition(reduceMotion ? .identity:.opacity)
                             AccountNote(text: "Marketplace de demonstração. Anúncios e conversas permanecem neste dispositivo. Não há pagamentos nem entrega real de mensagens.", centered: true)
                                 .padding(.vertical, 14)
                         }.padding(.horizontal, 16).padding(.bottom, 24)
@@ -140,6 +161,13 @@ struct PixelMarketplaceView: View {
                 .scrollBounceBehavior(.always, axes: .vertical)
                 .scrollDismissesKeyboard(.interactively)
                 .modifier(PixelAccountScrollTracking(offset: $scrollOffset))
+                .simultaneousGesture(DragGesture(minimumDistance:5)
+                    .updating($marketplaceDragging){_,active,_ in active=true}
+                    .onChanged{value in
+                        withAnimation(reduceMotion ? nil:.easeOut(duration:0.20)){
+                            scrollState.dragChanged(horizontal:value.translation.width,vertical:value.translation.height,searchFocused:searchFocused)
+                        }
+                    }.onEnded{_ in scrollState.endDrag()})
                 VStack(spacing: 0) {
                     Color.clear.frame(height: top)
                     header
@@ -151,9 +179,10 @@ struct PixelMarketplaceView: View {
             .ignoresSafeArea(.container, edges: .top)
         }
         .onChange(of: scrollOffset) { _, value in
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.20)) {
-                scrollState.update(value, searchFocused: searchFocused)
-            }
+            scrollState.update(value,searchFocused:searchFocused)
+        }
+        .onChange(of:marketplaceDragging){_,active in
+            if !active{scrollState.endDrag()}
         }
         .onChange(of: searchFocused) { _, focused in
             if focused { scrollState.reveal() }
@@ -277,6 +306,47 @@ private struct PixelMarketplaceRow: View {
             }
         }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
             .background(pixelCard, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+private struct PixelMarketplaceGridCard:View{
+    @Environment(\.pixelAccent) private var accent
+    let listing:PixelMarketplaceListing
+    let saved:Bool
+    let onOpen:()->Void
+    let onSave:()->Void
+
+    var body:some View{
+        ZStack(alignment:.topTrailing){
+            Button(action:onOpen){
+                VStack(alignment:.leading,spacing:6){
+                    PixelMarketplacePhoto(listing:listing)
+                        .aspectRatio(1.06,contentMode:.fit)
+                        .clipShape(RoundedRectangle(cornerRadius:14))
+                    VStack(alignment:.leading,spacing:4){
+                        Text(listing.priceText).font(.system(size:19,weight:.bold)).lineLimit(1).minimumScaleFactor(0.75)
+                        Text(listing.title).font(.system(size:15,weight:.semibold)).lineLimit(2)
+                            .frame(minHeight:36,alignment:.topLeading)
+                        Text(listing.sold ? "Vendido":listing.condition.rawValue).font(.caption).foregroundStyle(pixelMuted).lineLimit(1)
+                    }.padding(.horizontal,6).padding(.bottom,6)
+                    .frame(maxWidth:.infinity,alignment:.leading)
+                }.padding(5).frame(maxWidth:.infinity,alignment:.leading)
+                    .background(pixelCard,in:RoundedRectangle(cornerRadius:18))
+            }.buttonStyle(.plain)
+                .accessibilityLabel("Ver anúncio de "+listing.title+", "+listing.priceText)
+            if !listing.isOwn{
+                Button(action:onSave){
+                    Image(systemName:saved ? "heart.fill":"heart")
+                        .font(.system(size:19,weight:.medium)).foregroundStyle(saved ? accent:pixelInk)
+                        .frame(width:32,height:32)
+                        .background(.regularMaterial,in:Circle())
+                        .frame(width:44,height:44).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(saved ? "Remover dos salvos":"Salvar anúncio")
+                    .accessibilityAddTraits(saved ? .isSelected:[])
+                    .padding(.top,6).padding(.trailing,6)
+            }
+        }.frame(maxWidth:.infinity)
     }
 }
 

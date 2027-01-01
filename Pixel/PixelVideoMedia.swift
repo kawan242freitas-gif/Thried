@@ -159,7 +159,8 @@ struct PixelStatusMovieSurface:UIViewRepresentable{
     }
     func makeUIView(context:Context)->PlayerView{
         let view=PlayerView();view.backgroundColor = .black
-        view.videoLayer.videoGravity = .resizeAspect
+        view.videoLayer.videoGravity = .resizeAspectFill
+        view.clipsToBounds=true
         if let url=media.url{view.videoLayer.player=AVPlayer(url:url)}
         return view
     }

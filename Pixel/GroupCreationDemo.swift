@@ -497,7 +497,7 @@ struct GroupDetailView: View {
                 }.buttonStyle(.plain)
                 ForEach(participants){member in AccountDivider(leading:76);Button{selectedMember=member}label:{participantRow(member)}.buttonStyle(.plain)}
                 AccountDivider(leading:76)
-                Button{memberChangesScreen=true}label:{AccountRow(title:"Mostrar mudanças de membros",icon:.lists)}.buttonStyle(.plain)
+                Button{memberChangesScreen=true}label:{AccountRow(title:"Mostrar mudanças de membros",icon:.lists,iconBackground:PixelSettingsIconColor.blue.color)}.buttonStyle(.plain)
             }
         }.padding(.top,2)
     }
@@ -509,9 +509,9 @@ struct GroupDetailView: View {
             AccountSectionLabel(title:"Mídia")
             AccountCard{
                 Button{mediaScreen=true}label:{groupRow("Mídia, links e docs",symbol:"GroupPNGMedia",value:media.isEmpty ? "Nenhum":"\(mediaCount)")}.buttonStyle(.plain)
-                AccountDivider(leading:60)
+                AccountDivider(leading:68)
                 Button{storageScreen=true}label:{groupRow("Liberar espaço de armazenamento",symbol:"GroupPNGStorage",value:ByteCountFormatter.string(fromByteCount:Int64(bytes),countStyle:.file))}.buttonStyle(.plain)
-                AccountDivider(leading:60)
+                AccountDivider(leading:68)
                 Button{favoritesSheet=true}label:{GroupInfoPNGRow(title:"Favoritas",asset:"GroupPNGFavorites")}.buttonStyle(.plain)
             }
         }.padding(.top,7)
@@ -521,26 +521,26 @@ struct GroupDetailView: View {
             AccountSectionLabel(title:"Configurações")
             AccountCard{
                 Button{permissionSheet=true}label:{groupRow("Permissões do grupo",symbol:"GroupPNGGear",subtitle:"Gerenciar controles de membros e admins.")}.buttonStyle(.plain)
-                AccountDivider(leading:60)
+                AccountDivider(leading:68)
                 Button{themeScreen=true}label:{GroupInfoPNGRow(title:"Tema da conversa",asset:"GroupPNGTheme")}.buttonStyle(.plain)
-                AccountDivider(leading:60)
+                AccountDivider(leading:68)
                 Button{reactionsScreen=true}label:{groupRow("Reações padrão",symbol:"GroupPNGReactions")}.buttonStyle(.plain)
-                AccountDivider(leading:60)
+                AccountDivider(leading:68)
                 Button{savePhotosSheet=true}label:{groupRow("Salvar no Fotos",symbol:"GroupPNGSave",value:prefs.savePhotos ?? "Padrão")}.buttonStyle(.plain).disabled(prefs.restricted==true)
-                AccountDivider(leading:60)
+                AccountDivider(leading:68)
                 Button{durationSheet=true}label:{GroupInfoPNGRow(title:"Mensagens temporárias",asset:"GroupPNGTimer",value:prefs.duration)}.buttonStyle(.plain)
-                AccountDivider(leading:60)
+                AccountDivider(leading:68)
                 Button{notificationScreen=true}label:{GroupInfoPNGRow(title:"Notificações",asset:"GroupPNGBell")}.buttonStyle(.plain)
-                AccountDivider(leading:60)
+                AccountDivider(leading:68)
                 HStack(spacing:16){
-                    Image("GroupPNGLockChat").renderingMode(.template).foregroundStyle(pixelInk).frame(width:24,height:24).offset(x:2).accessibilityHidden(true)
+                    PixelGroupSettingsPNGIcon(asset:"GroupPNGLockChat")
                     VStack(alignment:.leading,spacing:3){Text("Trancar conversa").font(.body);Text("Tranca e oculta a conversa neste dispositivo.").font(.footnote).foregroundStyle(pixelMuted)}
                     Spacer(minLength:4)
                     Toggle("Trancar conversa",isOn:Binding(get:{chat?.locked==true},set:{_ in lockSheet=true})).labelsHidden().tint(pixelGreen)
                 }.padding(.horizontal,20).padding(.vertical,9).frame(minHeight:51)
-                AccountDivider(leading:60)
+                AccountDivider(leading:68)
                 Button{restrictedScreen=true}label:{groupRow("Conversa restrita",symbol:"GroupPNGShield",value:prefs.restricted==true ? "Ativada":"Desativada")}.buttonStyle(.plain)
-                AccountDivider(leading:60)
+                AccountDivider(leading:68)
                 Button{encryptionSheet=true}label:{GroupInfoPNGRow(title:"Criptografia",asset:"GroupPNGLock",subtitle:"Não configurada nesta versão local. Saiba mais")}.buttonStyle(.plain)
             }
             AccountCard{
@@ -571,8 +571,7 @@ struct GroupDetailView: View {
         var value: String? = nil
         var body: some View {
             HStack(spacing: 16) {
-                Image(asset).renderingMode(.template).foregroundStyle(pixelInk)
-                    .frame(width: 28, height: 28).accessibilityHidden(true)
+                PixelGroupSettingsPNGIcon(asset:asset)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.body).foregroundStyle(pixelInk).fixedSize(horizontal: false, vertical: true)
                     if let subtitle {
@@ -592,8 +591,7 @@ struct GroupDetailView: View {
     }
     private func groupRow(_ title:String,symbol:String,value:String?=nil,subtitle:String?=nil)->some View{
         HStack(spacing:16){
-            Image(symbol).renderingMode(.template).foregroundStyle(pixelInk)
-                .frame(width:24, height:28).offset(x:symbol == "GroupPNGSimilar" ? 4 : 2).accessibilityHidden(true)
+            PixelGroupSettingsPNGIcon(asset:symbol)
             VStack(alignment:.leading,spacing:3){Text(title).font(.body).fixedSize(horizontal:false,vertical:true);if let subtitle{Text(subtitle).font(.footnote).foregroundStyle(pixelMuted)}}
             Spacer(minLength:4);if let value{Text(value).foregroundStyle(pixelMuted).font(.subheadline).lineLimit(1)}
             AccountGlyph(icon:.chevron,color:pixelMuted,size:17)

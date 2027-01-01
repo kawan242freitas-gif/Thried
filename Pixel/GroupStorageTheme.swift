@@ -348,7 +348,7 @@ struct GroupChatThemeView: View {
                 }.buttonStyle(.plain)
             }.frame(maxWidth:.infinity).padding(.vertical,20)
             AccountNote(text:"Somente você pode ver esse tema.",centered:true)
-            ForEach([("Em destaque",[0,1,2,3,4]),("Natureza",[5,6,7,8,0]),("Live",[1,2,3,4]),("Mínimo",[20,21,22,23]),("Doodle",[30,31,32,33]),("Colaborações",[8,5,7,3])],id:\.0) { title,items in
+            ForEach([("Em destaque",[0,1,2,3,4]),("Natureza",[5,6,8,0]),("Urbano",[7]),("Live",PixelLiveWallpaperCatalog.ids),("Mínimo",[20,21,22,23]),("Doodle",[30,31,32,33]),("Edições especiais",pixelSpecialWallpaperIDs)],id:\.0) { title,items in
                 VStack(spacing:0) {
                     AccountSectionLabel(title:title)
                     AccountCard {
@@ -413,7 +413,7 @@ private struct GroupWallpaperThemeView: View {
                     ForEach(0..<6){choice in tile(choice)}
                 }.padding(12)
             }
-            ForEach([("Live",[1,2,3,4]),("Natureza",[5,0,6,7,8]),("Vibrante",[4,8,3,7]),("Degradê",[7,4,5,1])],id:\.0) { title,items in
+            ForEach([("Live",PixelLiveWallpaperCatalog.ids),("Natureza",[5,0,6,8]),("Urbano",[7]),("Vibrante",[4,8,3]),("Degradê",[4,5,1])],id:\.0) { title,items in
                 VStack(spacing:0) {
                     AccountSectionLabel(title:title)
                     AccountCard {

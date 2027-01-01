@@ -54,6 +54,8 @@ jobs:
           sed -n '/^struct PixelChatsTitleGeometry {/,/^}/p' Pixel/RootView.swift >> /tmp/PixelChatsTitleGeometry.swift
           swiftc /tmp/PixelChatsTitleGeometry.swift tests/ChatFilterTitleSmoke.swift -o /tmp/thried-filter-tests
           /tmp/thried-filter-tests
+      - name: Testar filtro estavel e blur de nova conversa
+        run: python3 tests/ChatFilterAndNewConversationSmoke.py
       - name: Testar fidelidade da geometria de previas
         run: |
           printf 'import Foundation\n' > /tmp/PixelChatPeekGeometry.swift
@@ -79,6 +81,16 @@ jobs:
           /tmp/thried-bottomsheet-tests
       - name: Testar padrao de icones de acao
         run: python3 tests/AccentIconPolicySmoke.py
+      - name: Testar icones coloridos da conta
+        run: |
+          python3 tests/AccountShortcutColorsSmoke.py
+          python3 tests/ConversationDetailIconColorsSmoke.py
+      - name: Testar wallpapers Live
+        run: python3 tests/LiveWallpaperSmoke.py
+      - name: Testar wallpapers originais
+        run: python3 tests/OriginalWallpaperSmoke.py
+      - name: Testar selecao do icone do app
+        run: python3 tests/AppIconSelectionSmoke.py
       - name: Testar painel de emojis e cabecalho de tema
         run: python3 tests/EmojiOverlaySmoke.py
       - name: Testar altura dos menus de redefinicao
@@ -94,11 +106,16 @@ jobs:
           swiftc Pixel/PixelCallBadgeLedger.swift tests/CallBadgeLedgerSmoke.swift -o /tmp/thried-call-badge-tests
           /tmp/thried-call-badge-tests
           python3 tests/CallBadgeIntegrationSmoke.py
+          swiftc Pixel/PixelCallBadgeGeometry.swift tests/CallBadgeGeometrySmoke.swift -o /tmp/thried-call-badge-geometry-tests
+          /tmp/thried-call-badge-geometry-tests
       - name: Testar gestos de resposta no status
         run: |
           swiftc Pixel/PixelStatusReplyGesture.swift tests/StatusReplyGestureSmoke.swift -o /tmp/thried-status-reply-tests
           /tmp/thried-status-reply-tests
           python3 tests/StatusReplyIntegrationSmoke.py
+          swiftc Pixel/PixelStatusViewportGeometry.swift tests/StatusViewportSmoke.swift -o /tmp/thried-status-viewport-tests
+          /tmp/thried-status-viewport-tests
+          python3 tests/StatusViewportIntegrationSmoke.py
       - name: Testar Marketplace local
         run: |
           python3 tests/MarketplaceIntegrationSmoke.py

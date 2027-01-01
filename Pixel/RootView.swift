@@ -84,7 +84,7 @@ struct RootView: View {
         let count=tab == .chats ? (chatBadge ? unread:0) : tab == .updates ? (statusBadge ? model.statusInbox.unreadCount:0) : tab == .calls ? missedCallCount:0
         return Label{Text(text)}icon:{
             if tab == .chats || tab == .updates || (tab == .calls && count>0) {
-                PixelUnreadTabIcon.image(asset:tab == .updates && selected != tab && count == 0 ? "NavUpdatesPlainOutline" : asset,count:count,dotOnly:tab == .updates,accent:accent,scheme:colorScheme,hybridChats:tab == .chats,systemName:symbol,badgeInk:tab == .calls ? ChatColors.foreground(for:PixelTheme.current().accent):nil)
+                PixelUnreadTabIcon.image(asset:tab == .updates && selected != tab && count == 0 ? "NavUpdatesPlainOutline" : asset,count:count,dotOnly:tab == .updates,accent:accent,scheme:colorScheme,hybridChats:tab == .chats,systemName:symbol,badgeInk:tab == .calls ? ChatColors.foreground(for:PixelTheme.current().accent):nil,separatedCallBadge:tab == .calls)
             }else if let symbol{Image(systemName:symbol).renderingMode(.template)}else{Image(asset).renderingMode(.template)}
         }.accessibilityValue(count>0 ? "\(count) "+(tab == .updates ? "novos status":tab == .calls ? "ligações perdidas não vistas":"mensagens não lidas") : "")
     }
@@ -135,6 +135,26 @@ private struct PixelChatsTitleLayout:Layout {
                           proposal:ProposedViewSize(width:geometry.titleWidth,height:bounds.height))
         subviews[1].place(at:CGPoint(x:bounds.minX+geometry.buttonX,y:bounds.midY),anchor:.leading,
                           proposal:ProposedViewSize(width:geometry.buttonWidth,height:bounds.height))
+    }
+}
+// The filter is always mounted. Only its viewport height animates, keeping
+// the conversation identities and row measurements stable throughout.
+private struct PixelChatFilterRevealLayout:Layout {
+    var progress:CGFloat
+    var animatableData:CGFloat{
+        get{progress}
+        set{progress=newValue}
+    }
+    func sizeThatFits(proposal:ProposedViewSize,subviews:Subviews,cache:inout ())->CGSize{
+        guard let content=subviews.first else{return .zero}
+        let size=content.sizeThatFits(ProposedViewSize(width:proposal.width,height:nil))
+        return CGSize(width:proposal.width ?? size.width,height:size.height*min(1,max(0,progress)))
+    }
+    func placeSubviews(in bounds:CGRect,proposal:ProposedViewSize,subviews:Subviews,cache:inout ()){
+        guard let content=subviews.first else{return}
+        let size=content.sizeThatFits(ProposedViewSize(width:bounds.width,height:nil))
+        content.place(at:CGPoint(x:bounds.midX,y:bounds.minY),anchor:.top,
+            proposal:ProposedViewSize(width:bounds.width,height:size.height))
     }
 }
 private struct PixelChatStatusRequest:Identifiable{
@@ -278,10 +298,14 @@ struct ChatsView: View {
             if let customFilter,!lists.contains(where:{$0.id==customFilter}){self.customFilter=nil}
             if filter != .all && !lists.contains(where:{$0.title==filter.rawValue}){filter = .all}
         }
-        // When opening/closing from a scrolled list, bring the inline filters
-        // back beneath the header. All filter selections collapse this region.
-        .onChange(of:filtersExpanded){_,_ in
-            if offset>1{withAnimation(reduceMotion ? nil:.snappy(duration:0.24)){reader.scrollTo("full",anchor:.top)}}
+        // Reset the viewport only when opening from a scrolled list.
+        // Do not run a competing scroll animation during the reveal/collapse.
+        .onChange(of:filtersExpanded){_,expanded in
+            if expanded && offset>1{
+                var transaction=Transaction(animation:nil)
+                transaction.disablesAnimations=true
+                withTransaction(transaction){reader.scrollTo("full",anchor:.top)}
+            }
         }
     }
     private func chatScroll(top:CGFloat,height:CGFloat,reader:ScrollViewProxy)->some View{
@@ -291,10 +315,7 @@ struct ChatsView: View {
                 // is no large second title in the scroll content.
                 Color.clear.frame(height:top+59).id("full")
                     .background{GeometryReader{g in Color.clear.preference(key:PixelOffsetKey.self,value:-g.frame(in:.named("pixel-scroll")).minY)}}
-                if filtersExpanded && !selectionMode{
-                    expandedFilterList
-                        .transition(.opacity)
-                }
+                filterReveal
                 searchButton
                 if secretMatch || revealLockRow{
                     Button{openLocked(bySecret:secretMatch)}label:{lockedRow}
@@ -324,7 +345,7 @@ struct ChatsView: View {
     private var searchButton:some View{
         let geometry=PixelSearchCollapseGeometry(offset:filtersExpanded ? 0:offset)
         return Button{showGlobalSearch=true}label:{
-            PixelCollapsingSearchBar(offset:offset){
+            PixelCollapsingSearchBar(offset:filtersExpanded ? 0:offset){
                 HStack(spacing:10){
                     PixelControlGlyph(name:"magnifyingglass",size:18,color:pixelMuted)
                     Text(searchPlaceholder).font(.body).foregroundStyle(pixelMuted)
@@ -344,12 +365,22 @@ struct ChatsView: View {
             .padding(.vertical,17).frame(maxWidth:.infinity,alignment:.leading)
     }
     private var chatListRows:some View{
-        LazyVStack(spacing:0){
-            ForEach(visible){chat in
-                if selectionMode{selectableRow(chat)}else{swipeRow(chat)}
-                separator
+        // Keep the first viewport eagerly laid out while the filter height
+        // changes. Long histories remain lazy past those initial rows.
+        let chats=visible
+        return VStack(spacing:0){
+            ForEach(chats.prefix(24)){chat in stableChatRow(chat)}
+            LazyVStack(spacing:0){
+                ForEach(chats.dropFirst(24)){chat in stableChatRow(chat)}
             }
         }
+    }
+    private func stableChatRow(_ chat:Conversation)->some View{
+        VStack(spacing:0){
+            if selectionMode{selectableRow(chat)}else{swipeRow(chat)}
+            separator
+        }
+        .transition(.identity)
     }
     private func selectableRow(_ chat:Conversation)->some View{
         let isSelected=selected.contains(chat.id)
@@ -422,11 +453,9 @@ struct ChatsView: View {
         return customFilter==id
     }
     private func selectFilter(_ id:String?){
-        withAnimation(reduceMotion ? nil:.snappy(duration:0.24)){
-            if let id,let option=filterOption(for:id){filter=option;customFilter=nil}
-            else{filter = .all;customFilter=id}
-            filtersExpanded=false
-        }
+        if let id,let option=filterOption(for:id){filter=option;customFilter=nil}
+        else{filter = .all;customFilter=id}
+        filtersExpanded=false
     }
     private var selectedFilterName:String{
         if let customFilter,let list=model.chatLists.first(where:{$0.id==customFilter}){return list.title}
@@ -434,7 +463,8 @@ struct ChatsView: View {
     }
     private var titleFilterButton:some View{
         Button{
-            withAnimation(reduceMotion ? nil:.snappy(duration:0.25)){filtersExpanded.toggle()}
+            openSwipe=nil
+            filtersExpanded.toggle()
         }label:{
             Image(systemName:"line.3.horizontal.decrease")
                 .font(.system(size:20,weight:.semibold))
@@ -446,6 +476,16 @@ struct ChatsView: View {
         .accessibilityLabel("Filtrar conversas")
         .accessibilityValue(selectedFilterName + (filtersExpanded ? ", expandido" : ", recolhido"))
         .accessibilityHint(filtersExpanded ? "Recolhe os filtros" : "Expande os filtros abaixo do título")
+    }
+    private var filterReveal:some View{
+        let expanded=filtersExpanded && !selectionMode
+        return PixelChatFilterRevealLayout(progress:expanded ? 1:0){
+            expandedFilterList
+        }
+        .clipped()
+        .allowsHitTesting(expanded)
+        .accessibilityHidden(!expanded)
+        .animation(reduceMotion ? nil:.easeInOut(duration:0.24),value:expanded)
     }
     private var expandedFilterList:some View{
         VStack(spacing:0){

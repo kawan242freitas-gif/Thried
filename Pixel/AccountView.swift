@@ -10,6 +10,23 @@ let accountSheetBackground = pixelAdaptiveColor(dark: 0x171717, light: 0xF7F7F7)
 enum AccountIcon: String {
     case ellipsis, document, trash, bell, clock, folder, cloud, exit, envelope, search, qr, pencil, diamond, lists, broadcast, calendar, star, laptop, money, key, lock, chat, palette, notification, data, family, hand, help, infinity, plus, back, close, check, arrow, chevron, people, unread, pix, eye, send, reorder, heart, caseBag
 }
+// The six top-level shortcuts use the individually approved colors in
+// both appearances. Other uses of AccountGlyph keep their original ink.
+private extension AccountIcon {
+    var shortcutBackground:Color? {
+        let tint:PixelSettingsIconColor
+        switch self {
+        case .lists:tint = .blue
+        case .broadcast:tint = .purple
+        case .calendar:tint = .red
+        case .star:tint = .amber
+        case .laptop:tint = .teal
+        case .money:tint = .green
+        default:return nil
+        }
+        return tint.color
+    }
+}
 struct AccountGlyph: View {
     var icon: AccountIcon
     var color: Color = pixelInk
@@ -96,9 +113,17 @@ struct AccountCard<Content:View>:View {
     var body:some View {VStack(spacing:0){content}.frame(maxWidth:.infinity,alignment:.leading).background(sheet ? accountSheetCard:pixelCard,in:RoundedRectangle(cornerRadius:25))}
 }
 struct AccountRow:View {
-    var title:String; var icon:AccountIcon?=nil; var subtitle:String?=nil; var value:String?=nil; var arrow:Bool=true; var external:Bool=false; var color:Color = pixelInk; var circular:Bool=false; var notificationCount:Int=0
+    var title:String; var icon:AccountIcon?=nil; var subtitle:String?=nil; var value:String?=nil; var arrow:Bool=true; var external:Bool=false; var color:Color = pixelInk; var circular:Bool=false; var notificationCount:Int=0; var iconBackground:Color?=nil
     var body:some View {HStack(spacing:16){
-        if let icon{AccountGlyph(icon:icon,color:color,size:24).frame(width:circular ? 40:28,height:circular ? 40:28).background(circular ? pixelSurface(0.17):.clear,in:Circle())}
+        if let icon{
+            if let iconBackground{
+                PixelSettingsIconTile(background:iconBackground){
+                    AccountGlyph(icon:icon,color:.white,size:20)
+                }
+            }else{
+                AccountGlyph(icon:icon,color:color,size:24).frame(width:circular ? 40:28,height:circular ? 40:28).background(circular ? pixelSurface(0.17):.clear,in:Circle())
+            }
+        }
         VStack(alignment:.leading,spacing:3){Text(title).font(.body).foregroundStyle(color).fixedSize(horizontal:false,vertical:true);if let subtitle{Text(subtitle).font(.footnote).foregroundStyle(pixelMuted).fixedSize(horizontal:false,vertical:true)}}
         Spacer(minLength:6)
         if let value{Text(value).font(.subheadline).foregroundStyle(pixelMuted).multilineTextAlignment(.trailing).fixedSize(horizontal:false,vertical:true)}
@@ -290,7 +315,7 @@ struct ProfileView:View {
                 Color.clear.frame(height:top+headerHeight).background{GeometryReader{g in Color.clear.preference(key:PixelOffsetKey.self,value:-g.frame(in:.named("account-main")).minY)}}.padding(.bottom,-35)
                 hero.padding(.bottom,-15)
                 section([("Pixel Plus",.diamond)])
-                section(first)
+                section(first,coloredIcons:true)
                 section(second)
                 section([("Convidar amigos",.hand)])
                 section([("Ajuda e feedback",.help)])
@@ -363,8 +388,22 @@ struct ProfileView:View {
         }.padding(.top,6)
         Text("@"+model.profile.handle).font(.system(size:17)).foregroundStyle(pixelMuted).padding(.top,3)
     }.frame(maxWidth:.infinity)}
-    private func section(_ rows:[(String,AccountIcon)])->some View {let shown=rows
-        return Group{if !shown.isEmpty{AccountCard{ForEach(Array(shown.enumerated()),id:\.offset){index,pair in Button{hideForAccountRoute();accountRoute=pair.0}label:{AccountRow(title:pair.0,icon:pair.1,notificationCount:pair.0 == "Conversas" ? PixelConversationSettingsNotices.pending(in:seenConversationNotices).count:0)}.buttonStyle(.plain);if index<shown.count-1{AccountDivider(leading:64)}}}}}}
+    private func section(_ rows:[(String,AccountIcon)],coloredIcons:Bool=false)->some View {
+        Group{
+            if !rows.isEmpty{
+                AccountCard{
+                    ForEach(Array(rows.enumerated()),id:\.offset){index,pair in
+                        Button{hideForAccountRoute();accountRoute=pair.0}label:{
+                            AccountRow(title:pair.0,icon:pair.1,
+                                notificationCount:pair.0 == "Conversas" ? PixelConversationSettingsNotices.pending(in:seenConversationNotices).count:0,
+                                iconBackground:coloredIcons ? pair.1.shortcutBackground:nil)
+                        }.buttonStyle(.plain)
+                        if index<rows.count-1{AccountDivider(leading:coloredIcons ? 68:64)}
+                    }
+                }
+            }
+        }
+    }
     @ViewBuilder private func destination(_ name:String)->some View{
         switch name {
         case "Pixel Plus": PixelPlusView()

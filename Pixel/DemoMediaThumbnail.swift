@@ -21,7 +21,7 @@ struct DemoMediaThumbnail:View {
                 }else if index>=7 && message.kind != "video"{
                     notePreview(index)
                 }else if index.isMultiple(of:3){
-                    Image("DesertWallpaper").resizable().scaledToFill()
+                    Image("DemoDesertThumbnail").resizable().scaledToFill()
                         .hueRotation(.degrees(Double(index)*8))
                         .frame(width:geo.size.width,height:geo.size.height).clipped()
                 }else{

@@ -277,7 +277,27 @@ private struct ContactDetailContent: View {
         }
     }
     private func quick(_ label:String,icon:String,action:@escaping()->Void)->some View{Button(action:action){quickLabel(label,icon:icon)}.buttonStyle(.plain)}
-    private func row(_ label:String,icon:String="",asset:String?=nil,subtitle:String?=nil,value:String="",action:@escaping()->Void)->some View{Button(action:action){HStack(spacing:14){Group{if let asset{Image(asset).renderingMode(.template).foregroundStyle(pixelInk)}else{Image(systemName:icon).font(.system(size:22,weight:.regular))}}.frame(width:32).accessibilityHidden(true);VStack(alignment:.leading,spacing:3){Text(label).font(.system(size:17));if let subtitle{Text(subtitle).font(.system(size:13)).foregroundStyle(pixelMuted).fixedSize(horizontal:false,vertical:true)}};Spacer(minLength:4);if !value.isEmpty{Text(value).font(.subheadline).foregroundStyle(pixelMuted).multilineTextAlignment(.trailing).lineLimit(2)};Image(systemName:"chevron.right").font(.system(size:12,weight:.semibold)).foregroundStyle(pixelAdaptiveColor(dark:0x595959,light:0x757575))}.padding(.horizontal,16).padding(.vertical,12).frame(minHeight:50).contentShape(Rectangle())}.buttonStyle(.plain)}
+    private func row(_ label:String,icon:String="",asset:String?=nil,subtitle:String?=nil,value:String="",action:@escaping()->Void)->some View{Button(action:action){HStack(spacing:14){contactSettingsIcon(symbol:icon,asset:asset);VStack(alignment:.leading,spacing:3){Text(label).font(.system(size:17));if let subtitle{Text(subtitle).font(.system(size:13)).foregroundStyle(pixelMuted).fixedSize(horizontal:false,vertical:true)}};Spacer(minLength:4);if !value.isEmpty{Text(value).font(.subheadline).foregroundStyle(pixelMuted).multilineTextAlignment(.trailing).lineLimit(2)};Image(systemName:"chevron.right").font(.system(size:12,weight:.semibold)).foregroundStyle(pixelAdaptiveColor(dark:0x595959,light:0x757575))}.padding(.horizontal,16).padding(.vertical,12).frame(minHeight:50).contentShape(Rectangle())}.buttonStyle(.plain)}
+    @ViewBuilder private func contactSettingsIcon(symbol:String,asset:String?)->some View{
+        if let tint=PixelSettingsIconColor.contact(symbol:symbol,asset:asset){
+            PixelSettingsIconTile(background:tint.color){
+                if let asset{
+                    Image(asset).renderingMode(.template).resizable().scaledToFit()
+                        .frame(width:24,height:24)
+                }else{
+                    Image(systemName:symbol).font(.system(size:20,weight:.regular))
+                }
+            }
+            // Keep the original row's vertical reservation; its padding
+            // provides room for the square without changing row height.
+            .frame(width:32,height:24)
+        }else{
+            Group{
+                if let asset{Image(asset).renderingMode(.template).foregroundStyle(pixelInk)}
+                else{Image(systemName:symbol).font(.system(size:22,weight:.regular))}
+            }.frame(width:32).accessibilityHidden(true)
+        }
+    }
     private func actionLabel(_ label:String,color:Color)->some View{Text(label).font(.body).foregroundStyle(color).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.vertical,10).frame(minHeight:51).contentShape(Rectangle())}
     private func unavailable(_ title:String){notice=title;noticeOpen=true}
 }

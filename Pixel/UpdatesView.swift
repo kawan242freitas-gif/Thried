@@ -548,6 +548,7 @@ struct StatusViewerDemo: View {
     @State private var menu=false
     @State private var reply=""
     @State private var replyExpanded=false
+    @State private var statusViewport:PixelStatusViewportGeometry?
     @State private var replyCollapsedAt=Date.distantPast
     @State private var loadedOnce=false
     @State private var replyStickerMode=false
@@ -602,7 +603,7 @@ struct StatusViewerDemo: View {
             ZStack{
                 Color.black.ignoresSafeArea()
                 if let target=cubeTarget{
-                    previewFace(target)
+                    previewFace(target,geo:geo)
                         .frame(width:geo.size.width,height:geo.size.height)
                         .rotation3DEffect(.degrees(Double(direction*(1-p)*90)),axis:(x:0,y:1,z:0),
                             anchor:direction>0 ? .leading:.trailing,perspective:0.58)
@@ -616,7 +617,17 @@ struct StatusViewerDemo: View {
                     .offset(x:-direction*geo.size.width*p)
                     .allowsHitTesting(!cubeSettling)
             }
-        }.preferredColorScheme(.dark)
+        }
+        .background{
+            PixelStatusViewportProbe{value in
+                // A keyboard transition can change the controls' visible
+                // height, but never the fixed media viewport.
+                var transaction=Transaction(animation:nil)
+                transaction.disablesAnimations=true
+                withTransaction(transaction){statusViewport=value}
+            }
+        }
+        .preferredColorScheme(.dark)
         .photosPicker(isPresented:$replyPhotoPicker,selection:$replyPhotoItem,matching:.images)
         .onChange(of:replyPhotoItem){_,item in
             guard let item else{return}
@@ -683,15 +694,13 @@ struct StatusViewerDemo: View {
     private func currentFace(_ geo:GeometryProxy)->some View{
         let foreground:Color=story.isText ? statusForeground(story.color):.white
         return ZStack(alignment:.top){
-                (story.isText ? statusTextColors[story.color % statusTextColors.count] : Color.black).ignoresSafeArea()
+                fixedMediaLayer(for:story,segmentIndex:segment,preview:false,image:statusPhoto,geo:geo)
+                    .id("\(story.id)-\(segment)")
+                    .transition(reduceMotion ? .identity : .asymmetric(
+                        insertion:.opacity.combined(with:.offset(x:forward ? 18 : -18)),removal:.opacity))
                 VStack(spacing:0){
                     progressBar(foreground,displayed:story,segmentIndex:segment,fraction:progress)
                     ZStack(alignment:.top){
-                        mediaCanvas(for:story,segmentIndex:segment,preview:false,image:statusPhoto)
-                            .id("\(story.id)-\(segment)")
-                            .transition(reduceMotion ? .identity : .asymmetric(
-                                insertion:.opacity.combined(with:.offset(x:forward ? 18 : -18)),
-                                removal:.opacity))
                         // Taps/swipes are deliberately restricted to the media area.
                         // The header never participates in previous/next gesture recognition.
                         VStack(spacing:0){
@@ -746,15 +755,14 @@ struct StatusViewerDemo: View {
                 }
             }
     }
-    private func previewFace(_ target:PixelStatusCubeTarget)->some View{
+    private func previewFace(_ target:PixelStatusCubeTarget,geo:GeometryProxy)->some View{
         let displayed=target.story
         let foreground:Color=displayed.isText ? statusForeground(displayed.color):.white
         return ZStack(alignment:.top){
-            (displayed.isText ? statusTextColors[displayed.color % statusTextColors.count]:Color.black).ignoresSafeArea()
+            fixedMediaLayer(for:displayed,segmentIndex:target.segment,preview:true,image:cubePhoto,geo:geo)
             VStack(spacing:0){
                 progressBar(foreground,displayed:displayed,segmentIndex:target.segment,fraction:0)
                 ZStack(alignment:.top){
-                    mediaCanvas(for:displayed,segmentIndex:target.segment,preview:true,image:cubePhoto)
                     header(foreground,displayed:displayed)
                     VStack{
                         Spacer()
@@ -788,7 +796,8 @@ struct StatusViewerDemo: View {
                     HStack(spacing:9){
                         Text("Responder").font(.system(size:15)).foregroundStyle(pixelMuted);Spacer(minLength:0)
                         ForEach(["😍","😂","😮"],id:\.self){e in Text(e).font(.system(size:23)).frame(minHeight:44)}
-                    }.padding(.horizontal,12).frame(height:40).background(Color(white:0.2).opacity(0.94),in:Capsule())
+                    }.padding(.horizontal,12).frame(height:40).background(.ultraThinMaterial,in:Capsule())
+                        .overlay{Capsule().strokeBorder(.white.opacity(0.18),lineWidth:0.7)}
                     PixelRoundButton(icon:"heart",size:39,glyph:23,label:"Curtir status"){}
                 }
             }.buttonStyle(.plain).padding(.horizontal,12)
@@ -805,6 +814,23 @@ struct StatusViewerDemo: View {
         }}.padding(.horizontal,8).padding(.top,6).padding(.bottom,3).accessibilityHidden(true)
     }
 
+    private func fixedMediaLayer(for displayed:UpdateStory,segmentIndex:Int,preview:Bool,image:UIImage?,geo:GeometryProxy)->some View{
+        let frame=statusViewport?.mediaFrame ?? CGRect(
+            x:-geo.safeAreaInsets.leading,y:-geo.safeAreaInsets.top,
+            width:geo.size.width+geo.safeAreaInsets.leading+geo.safeAreaInsets.trailing,
+            height:geo.size.height+geo.safeAreaInsets.top+geo.safeAreaInsets.bottom)
+        // Overlay rather than ZStack sizing: the keyboard continues to move
+        // the response controls, not the independently measured photo/video.
+        return Color.clear.frame(width:geo.size.width,height:geo.size.height)
+            .overlay(alignment:.topLeading){
+                mediaCanvas(for:displayed,segmentIndex:segmentIndex,preview:preview,image:image)
+                    .frame(width:frame.width,height:frame.height)
+                    .clipped()
+                    .offset(x:frame.minX,y:frame.minY)
+            }
+            .allowsHitTesting(false)
+    }
+
     @ViewBuilder private func mediaCanvas(for displayed:UpdateStory,segmentIndex:Int,preview:Bool,image:UIImage?)->some View {
         GeometryReader{g in
             ZStack{
@@ -817,21 +843,11 @@ struct StatusViewerDemo: View {
                 } else {
                     Color.black
                     if !preview,let movie=displayed.videoMedia{
-                        if replyExpanded,let thumbnail=movie.thumbnail.flatMap({UIImage(data:$0)}) {
-                            Image(uiImage:thumbnail).resizable().scaledToFill()
-                                .frame(width:g.size.width,height:g.size.height).clipped()
-                                .blur(radius:18)
-                        }
                         PixelStatusMovieSurface(media:movie,paused:scenePhase != .active || closing || menu || pressStarted != nil || cubeTarget != nil || cubeSettling || replyExpanded || replyFocused || !reply.isEmpty || !notice.isEmpty)
                             .id(movie.id).frame(width:g.size.width,height:g.size.height)
                     }else if let image {
-                        if displayed.channel || (!preview && replyExpanded) {
-                            Image(uiImage:image).resizable().scaledToFill()
-                                .frame(width:g.size.width,height:g.size.height).clipped()
-                                .blur(radius:24).overlay(.black.opacity(0.24))
-                        }
-                        Image(uiImage:image).resizable().scaledToFit()
-                            .frame(width:g.size.width,height:g.size.height)
+                        Image(uiImage:image).resizable().scaledToFill()
+                            .frame(width:g.size.width,height:g.size.height).clipped()
                     } else if displayed.mediaIndices.count>1 {
                         VStack(spacing:2){ForEach(displayed.mediaIndices,id:\.self){i in DemoTile(index:i)}}
                     }else{
@@ -887,7 +903,8 @@ struct StatusViewerDemo: View {
                                 .frame(minHeight:44).accessibilityLabel("Reagir "+e)
                         }
                     }.padding(.horizontal,12).frame(height:40)
-                        .background(Color(white:0.2).opacity(0.94),in:Capsule())
+                        .background(.ultraThinMaterial,in:Capsule())
+                        .overlay{Capsule().strokeBorder(.white.opacity(0.18),lineWidth:0.7)}
                     heart
                 }
             }.buttonStyle(.plain).padding(.horizontal,12)

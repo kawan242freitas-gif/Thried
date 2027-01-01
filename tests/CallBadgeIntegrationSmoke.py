@@ -6,3 +6,6 @@ for x in ["@AppStorage(PixelCallBadgeLedger.historyKey)","@AppStorage(PixelCallB
 assert 'pixel.calls.history.demo' in (p/"CallsView.swift").read_text()
 assert 'badgeInk ?? (hybridChats ? Color.white:Color.black)' in (p/"PixelUnreadIndicators.swift").read_text()
 print("PASS: local history badge, native icon, adaptive tint and reset on tab open.")
+
+assert "separatedCallBadge:tab == .calls" in r
+assert "PixelCallBadgeGeometry(count:count)" in (p/"PixelUnreadIndicators.swift").read_text()
