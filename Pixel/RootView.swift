@@ -468,7 +468,7 @@ struct ChatsView: View {
         ){
             ConversationRow(chat:chat,statusZoomNamespace:statusZoomNamespace,mainListIcons:true,isTyping:model.typingConversationID==chat.id,
                 reportStatusOrigin:hasStatus,detachedStatus:floatingStatus.session?.originChatID==chat.id && floatingStatus.phase.compact)
-                .contextMenu(menuItems:{chatContextItems(chat)},preview:{ChatPeekDemo(id:chat.id)})
+                .modifier(PixelChatPeekMenu(id:chat.id){chatContextItems(chat)})
                 .task(id:chat.messages.last?.id){await PixelVoiceWaveSamples.warmRecent(chat.messages)}
         }
     }
@@ -969,7 +969,7 @@ struct ArchivedView: View {
                                     onOpen:{goTo=c.id}
                                 ){
                                     ConversationRow(chat:c)
-                                        .contextMenu(menuItems:{
+                                        .modifier(PixelChatPeekMenu(id:c.id){
                                             Button(c.unread>0 ? "Marcar como lida":"Marcar como não lida",systemImage:"bubble.left"){if c.unread>0{model.markRead(c.id)}else{model.markUnread(c.id)}}
                                             Button("Desarquivar",systemImage:"archivebox"){model.toggleArchive(c.id)}
                                             Button(c.muted==true ? "Reativar som":"Silenciar",systemImage:c.muted==true ? "bell":"bell.slash"){model.toggleMute(c.id)}
@@ -981,7 +981,7 @@ struct ArchivedView: View {
                                             if c.isPerson{Button(c.blocked==true ? "Desbloquear "+c.title:"Bloquear "+c.title,systemImage:"nosign"){archiveContextTarget=c.id;archiveContextAction=c.blocked==true ? "Desbloquear":"Bloquear";archiveContextConfirm=true}}
                                             Button("Limpar conversa",systemImage:"xmark.circle"){archiveContextTarget=c.id;archiveContextAction="Limpar";archiveContextConfirm=true}
                                             Button("Apagar conversa",systemImage:"trash",role:.destructive){archiveContextTarget=c.id;archiveContextAction="Apagar";archiveContextConfirm=true}
-                                        },preview:{ChatPeekDemo(id:c.id)})
+                                        })
                                         .task(id:c.messages.last?.id){await PixelVoiceWaveSamples.warmRecent(c.messages)}
                                 }
                             }

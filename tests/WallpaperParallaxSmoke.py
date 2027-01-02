@@ -20,7 +20,7 @@ assert a.count('parallax=motion')==3 and a.count('@AppStorage("pixel.theme.paral
 assert 'pattern=false;parallax=true' in a and 'pattern=false;brightness=0.15;parallax=true' in a
 assert 'parallax:parallax,animateLive:true)' in preview
 assert 'PixelPhotoWallpaperSurface(image:image,brightness:brightness,parallax:parallax' in preview
-assert 'PixelWallpaperParallaxImage(image:image,enabled:parallax)' in photo
+assert 'PixelWallpaperParallaxImage(image:image,enabled:parallax,motionViewport:geo.size)' in photo
 assert 'var themeParallax:Bool?=nil' in model
 assert 'parallax:prefs.themeParallax ?? parallax' in group
 assert 'startingParallax:current.parallax' in group and '$0.themeParallax=parallax' in group
@@ -29,7 +29,14 @@ assert 'chat?.groupPreferences?.themeParallax ?? globalWallpaperParallax' in cha
 assert 'parallax:!isPeek && wallpaperParallax,animateLive:!isPeek' in chat
 assert 'if parallax{' in a and 'else if let live=PixelLiveWallpaperCatalog.entry(for:choice)' in a
 assert motion.count('enabled && !reduceMotion && scenePhase == .active')==2
-assert 'amplitude:CGFloat=10' in motion and 'motionAllowed ? amplitude+1:0' in motion
+geometry=read('PixelWallpaperMotionGeometry.swift')
+assert 'viewport.width*0.075' in geometry and 'viewport.height*0.042' in geometry
+assert 'horizontal+2' in geometry and 'vertical+2' in geometry
+assert 'range.imageFrame(in:bounds)' in motion and 'motionViewport ?? bounds.size' in motion
+assert 'UIInterpolatingMotionEffect(keyPath:"center.x"' in motion and 'UIInterpolatingMotionEffect(keyPath:"center.y"' in motion
+assert 'horizontal.minimumRelativeValue = -range.horizontal' in motion and 'vertical.maximumRelativeValue = range.vertical' in motion
+assert 'guard installedRange != range || group==nil' in motion
+assert 'window == nil{removeEffect()}' in motion
 assert 'imageView.removeMotionEffect(group)' in motion and 'dismantleUIView' in motion
 assert 'Reduzir Movimento está ativado' in preview
 print('PASS: wallpaper parallax option, preview-only state, saved global/group preference, photo crop, live exclusion, accessibility, edge bleed and native tilt lifecycle.')

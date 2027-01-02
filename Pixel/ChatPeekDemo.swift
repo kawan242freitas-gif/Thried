@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 // Shared native sizes; scale once at the outside of the passive preview.
 enum PixelChatPresentationGeometry {
@@ -28,54 +29,155 @@ struct PixelChatPeekGeometry:Equatable {
     var cardHeight:CGFloat{sourceHeight*scale}
 }
 
-private struct PixelChatWindowKey:EnvironmentKey{
-    static let defaultValue:PixelChatPeekGeometry?=nil
+extension PixelChatPeekGeometry{
+    var isUsable:Bool{
+        viewport.width>0 && viewport.height>0 && sourceWidth.isFinite && sourceHeight.isFinite &&
+        [top,bottom,leading,trailing].allSatisfy{$0.isFinite && $0>=0}
+    }
+    static func fromWindow(size:CGSize,top:CGFloat,bottom:CGFloat,leading:CGFloat,trailing:CGFloat)->Self?{
+        let viewport=CGSize(width:size.width-leading-trailing,height:size.height-top-bottom)
+        let result=Self(viewport:viewport,top:top,bottom:bottom,leading:leading,trailing:trailing)
+        return result.isUsable ? result:nil
+    }
 }
+
+/// Input comes exclusively from the presenting window and the current store.
+/// A detached menu's default scene phase and size are never authorization inputs.
+struct PixelChatPeekHostState{
+    var active=false
+    var measured:PixelChatPeekGeometry?
+
+    enum Presentation:Equatable{
+        case hidden,locked,missing,waitingForLayout
+        case ready(Conversation,PixelChatPeekGeometry)
+    }
+
+    func presentation(id:UUID,chat:Conversation?,appLocked:Bool,sourceSceneActive:Bool?,
+                      window:PixelChatPeekGeometry?)->Presentation{
+        guard active,sourceSceneActive != false else{return .hidden}
+        guard !appLocked else{return .locked}
+        guard let chat,chat.id==id else{return .missing}
+        guard chat.locked != true else{return .locked}
+        if let window,window.isUsable{return .ready(chat,window)}
+        if let measured,measured.isUsable{return .ready(chat,measured)}
+        return .waitingForLayout
+    }
+}
+
 private struct PixelChatPassiveKey:EnvironmentKey{
     static let defaultValue=false
 }
 extension EnvironmentValues{
-    fileprivate var pixelChatWindow:PixelChatPeekGeometry?{
-        get{self[PixelChatWindowKey.self]}
-        set{self[PixelChatWindowKey.self]=newValue}
-    }
     var pixelChatPassive:Bool{
         get{self[PixelChatPassiveKey.self]}
         set{self[PixelChatPassiveKey.self]=newValue}
     }
 }
 
-/// Measure outside TabView so neither its bar nor the context menu's own
-/// size proposal shrinks the chat. Each window owns its measurement.
-struct PixelChatPeekSource:ViewModifier{
-    @State private var window:PixelChatPeekGeometry?
-    func body(content:Content)->some View{
-        content.environment(\.pixelChatWindow,window)
-            .background{
-                Color.clear.onGeometryChange(for:PixelChatPeekGeometry.self){proxy in
-                    let safe=proxy.safeAreaInsets
-                    return PixelChatPeekGeometry(viewport:proxy.size,top:safe.top,bottom:safe.bottom,
-                                                 leading:safe.leading,trailing:safe.trailing)
-                }action:{size in
-                    if size.viewport.width>0,size.viewport.height>0{window=size}
-                }
-                .ignoresSafeArea(.keyboard)
-            }
+@MainActor private final class PixelChatPeekOrigin:ObservableObject{
+    @Published var state=PixelChatPeekHostState()
+    // Keep the probe weak. Never pick another scene's key window, the menu
+    // window, or the app-lock shield when SwiftUI has no measurement yet.
+    weak var probe:UIView?
+    var scene:UIWindowScene?{probe?.window?.windowScene}
+    var windowGeometry:PixelChatPeekGeometry?{
+        guard let window=probe?.window else{return nil}
+        let safe=window.safeAreaInsets
+        let rtl=window.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        return PixelChatPeekGeometry.fromWindow(size:window.bounds.size,top:safe.top,bottom:safe.bottom,
+                           leading:rtl ? safe.right:safe.left,trailing:rtl ? safe.left:safe.right)
     }
 }
 
-struct ChatPeekDemo:View{
+private struct PixelChatPeekWindowProbe:UIViewRepresentable{
+    let origin:PixelChatPeekOrigin
+    func makeUIView(context:Context)->UIView{
+        let view=UIView()
+        view.isUserInteractionEnabled=false
+        origin.probe=view
+        return view
+    }
+    func updateUIView(_ view:UIView,context:Context){origin.probe=view}
+}
+
+/// One live source above the tabs, shared by the main and archived lists.
+struct PixelChatPeekSource:ViewModifier{
+    @StateObject private var origin=PixelChatPeekOrigin()
+    @Environment(\.scenePhase) private var phase
+    private var inactiveNotifications:some Publisher<Notification,Never>{
+        let center=NotificationCenter.default
+        return Publishers.Merge3(center.publisher(for:UIScene.willDeactivateNotification),
+                                 center.publisher(for:UIScene.didEnterBackgroundNotification),
+                                 center.publisher(for:UIScene.didDisconnectNotification))
+    }
+    func body(content:Content)->some View{
+        content.environmentObject(origin)
+            .background{
+                PixelChatPeekWindowProbe(origin:origin)
+                    .frame(maxWidth:.infinity,maxHeight:.infinity)
+                    .onGeometryChange(for:PixelChatPeekGeometry.self){proxy in
+                        let safe=proxy.safeAreaInsets
+                        return PixelChatPeekGeometry(viewport:proxy.size,top:safe.top,bottom:safe.bottom,
+                                                     leading:safe.leading,trailing:safe.trailing)
+                    }action:{size in
+                        origin.state.measured=size.isUsable ? size:nil
+                    }
+                    .ignoresSafeArea(.keyboard)
+            }
+            .onChange(of:phase,initial:true){_,next in origin.state.active=next == .active}
+            .onReceive(inactiveNotifications){note in
+                guard let scene=note.object as? UIWindowScene,scene === origin.scene else{return}
+                origin.state.active=false
+            }
+            .onReceive(NotificationCenter.default.publisher(for:UIScene.didActivateNotification)){note in
+                guard let scene=note.object as? UIWindowScene,scene === origin.scene else{return}
+                origin.state.active=phase == .active
+            }
+            .onDisappear{origin.state.active=false}
+    }
+}
+
+/// Resolve all dependencies in the row's host before UIKit builds its own
+/// preview hierarchy. Live references let locks and deletions take effect
+/// even after the menu has been presented.
+struct PixelChatPeekMenu<Items:View>:ViewModifier{
     let id:UUID
+    @ViewBuilder let menuItems:()->Items
+    @EnvironmentObject private var origin:PixelChatPeekOrigin
     @EnvironmentObject private var model:PixelStore
     @EnvironmentObject private var appLock:PixelAppLockController
-    @Environment(\.pixelChatWindow) private var window
-    @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var shakeFeedback:PixelShakeFeedbackController
+    @Environment(\.pixelAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content:Content)->some View{
+        let preview=ChatPeekDemo(id:id,origin:origin,model:model,appLock:appLock)
+            .environmentObject(model)
+            .environmentObject(shakeFeedback)
+            .environmentObject(appLock)
+            .environment(\.pixelAccent,accent)
+            .environment(\.colorScheme,scheme)
+            .environment(\.dynamicTypeSize,typeSize)
+            .tint(accent)
+        return content.contextMenu(menuItems:menuItems,preview:{preview})
+    }
+}
+
+private struct ChatPeekDemo:View{
+    let id:UUID
+    @ObservedObject var origin:PixelChatPeekOrigin
+    @ObservedObject var model:PixelStore
+    @ObservedObject var appLock:PixelAppLockController
 
     var body:some View{
+        let presentation=origin.state.presentation(id:id,chat:model.chat(id),appLocked:appLock.locked,
+            sourceSceneActive:origin.scene.map{$0.activationState == .foregroundActive},
+            window:origin.windowGeometry)
         Group{
-            if let g=window,scenePhase == .active,!appLock.locked,
-               let chat=model.chat(id),chat.locked != true{
-                ChatContentView(id:id,peek:g)
+            switch presentation{
+            case .ready(let chat,let g):
+                ChatSession(id:id,initialMessageID:nil,peek:g)
                     .id(id)
                     .environment(\.pixelChatPassive,true)
                     .frame(width:g.sourceWidth,height:g.sourceHeight)
@@ -85,9 +187,16 @@ struct ChatPeekDemo:View{
                     .accessibilityElement(children:.ignore)
                     .accessibilityLabel("Prévia da conversa com "+chat.title)
                     .accessibilityValue(chat.unreadBoundary.map{PixelUnreadBoundary.label(count:$0.count)} ?? "")
-            }else{
+                    .accessibilityIdentifier("chat.peek.content")
+            case .locked:
                 Image(systemName:"lock.fill").frame(width:120,height:120)
-                    .accessibilityLabel("Prévia indisponível")
+                    .accessibilityLabel("Prévia protegida").accessibilityIdentifier("chat.peek.locked")
+            case .hidden:
+                pixelBackground.frame(width:120,height:120).accessibilityHidden(true)
+            case .missing:
+                Text("Conversa indisponível").padding().accessibilityIdentifier("chat.peek.missing")
+            case .waitingForLayout:
+                Text("Preparando prévia…").padding().accessibilityIdentifier("chat.peek.layout")
             }
         }
         .allowsHitTesting(false)

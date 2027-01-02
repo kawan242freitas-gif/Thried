@@ -14,16 +14,18 @@ struct StatusPhotoAlbum: Identifiable {
 }
 
 @MainActor final class StatusPhotoLibrary: ObservableObject {
-    @Published private(set) var status = PHPhotoLibrary.authorizationStatus(for:.readWrite)
+    @Published private(set) var status:PHAuthorizationStatus
     @Published private(set) var assets: PHFetchResult<PHAsset>?
     @Published private(set) var albums: [StatusPhotoAlbum] = []
     @Published private(set) var selectedAlbum: PHAssetCollection?
     @Published private(set) var loading = false
     @Published var failed = false
-    let manager = PHCachingImageManager()
+    lazy var manager = PHCachingImageManager()
     private var request: PHImageRequestID?
     private var selectionToken: UUID?
     private var requesting = false
+
+    init(passive:Bool=false){status=passive ? .notDetermined : PHPhotoLibrary.authorizationStatus(for:.readWrite)}
 
     var allowed: Bool { status == .authorized || status == .limited }
     var limited: Bool { status == .limited }

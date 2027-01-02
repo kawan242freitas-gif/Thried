@@ -4,7 +4,81 @@ import CoreGraphics
 #endif
 
 @main struct ChatPeekLayoutSmoke {
+    static func checkMenuLifecycle(){
+        typealias Geometry=PixelChatPeekGeometry
+        let g=Geometry.fromWindow(size:CGSize(width:393,height:852),top:59,bottom:34,leading:0,trailing:0)!
+        let rotated=Geometry.fromWindow(size:CGSize(width:852,height:393),top:0,bottom:21,leading:59,trailing:59)!
+        precondition(g.viewport==CGSize(width:393,height:759))
+        precondition(rotated.viewport==CGSize(width:734,height:372))
+        precondition(Geometry.fromWindow(size:.zero,top:0,bottom:0,leading:0,trailing:0)==nil)
+        precondition(Geometry.fromWindow(size:CGSize(width:393,height:852),top:900,bottom:0,leading:0,trailing:0)==nil)
+        let invalid=Geometry(viewport:CGSize(width:393,height:759),top:.nan,bottom:34,leading:0,trailing:0)
+        var marina=Conversation(title:"Marina (demonstração)",initials:"M",color:1,
+                                messages:[Message(text:"Olá",mine:false)])
+        let id=marina.id
+        var source=PixelChatPeekHostState()
+        var window:Geometry?=g
+        var sceneActive:Bool?=true
+        var locked=false
+        // One presentation closure survives transitions. Resolve store and
+        // privacy on every call, including after a lock while the menu is up.
+        var store=Store(conversations:[marina])
+        func present()->PixelChatPeekHostState.Presentation{
+            source.presentation(id:id,chat:store.chat(id),appLocked:locked,
+                                sourceSceneActive:sceneActive,window:window)
+        }
+        precondition(present() == .hidden)
+        source.active=true
+        // The detached host has neither a usable phase nor a window. Its
+        // empty defaults must have no bearing on the presenting scene.
+        let detached=PixelChatPeekHostState()
+        precondition(detached.presentation(id:id,chat:marina,appLocked:false,
+                                          sourceSceneActive:nil,window:nil) == .hidden)
+        precondition(present() == .ready(marina,g))
+        source.measured=g
+        window=rotated
+        precondition(present() == .ready(marina,rotated))
+        window=nil
+        sceneActive=nil
+        precondition(present() == .ready(marina,g))
+        source.measured=nil
+        precondition(present() == .waitingForLayout)
+        source.measured=invalid
+        precondition(present() == .waitingForLayout)
+        locked=true
+        precondition(present() == .locked)
+        window=g
+        precondition(present() == .locked)
+        locked=false
+        sceneActive=true
+        for archived in [false,true]{
+            marina.archived=archived
+            marina.locked=false
+            store.conversations=[marina]
+            precondition(present() == .ready(marina,g))
+            store.conversations[0].locked=true
+            precondition(present() == .locked)
+            store.conversations[0].locked=false
+            sceneActive=false
+            precondition(present() == .hidden)
+            source.active=false
+            sceneActive=true
+            precondition(present() == .hidden)
+            locked=true
+            source.active=true
+            precondition(present() == .locked)
+            locked=false
+            precondition(present() == .ready(marina,g))
+            store.conversations.removeAll()
+            precondition(present() == .missing)
+        }
+        precondition(source.presentation(id:UUID(),chat:marina,appLocked:false,
+                                         sourceSceneActive:true,window:g) == .missing)
+        print("PASS: Marina, detached defaults, main/archived, fallback, missing layout, rotation, live locks, lifecycle, deletion and UUID mismatch")
+    }
+
     static func main(){
+        checkMenuLifecycle()
         // Native viewports include SE, Dynamic Island, landscape and split iPad.
         for (w,h,t,b,side) in [(320,568,20,0,0),(375,667,20,0,0),(393,852,59,34,0),
                                 (440,956,62,34,0),(852,393,0,21,59),(507,1194,24,20,0),

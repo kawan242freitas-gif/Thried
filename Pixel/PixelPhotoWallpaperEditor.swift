@@ -62,7 +62,7 @@ struct PixelPhotoWallpaperSurface:View {
             let size=current.scaledSize(image:image.size,viewport:geo.size)
             ZStack{
                 Color.black
-                PixelWallpaperParallaxImage(image:image,enabled:parallax)
+                PixelWallpaperParallaxImage(image:image,enabled:parallax,motionViewport:geo.size)
                     .frame(width:size.width,height:size.height)
                     .position(x:geo.size.width/2+current.offset.width,y:geo.size.height/2+current.offset.height)
                     .allowsHitTesting(false)

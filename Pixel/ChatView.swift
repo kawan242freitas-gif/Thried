@@ -225,14 +225,21 @@ struct ChatView:View {
     }
 }
 
-// Only an authorized open session queries Photos or loads the sticker index.
-private struct ChatSession:View{
+// Both hosts use one session container. A passive menu still needs all
+// environment objects, but it must not query Photos or load the sticker index.
+struct ChatSession:View{
     let id:UUID
     let initialMessageID:UUID?
-    @StateObject private var attachmentLibrary=StatusPhotoLibrary()
-    @StateObject private var stickerLibrary=PixelStickerLibrary()
+    let peek:PixelChatPeekGeometry?
+    @StateObject private var attachmentLibrary:StatusPhotoLibrary
+    @StateObject private var stickerLibrary:PixelStickerLibrary
+    init(id:UUID,initialMessageID:UUID?,peek:PixelChatPeekGeometry?=nil){
+        self.id=id;self.initialMessageID=initialMessageID;self.peek=peek
+        _attachmentLibrary=StateObject(wrappedValue:StatusPhotoLibrary(passive:peek != nil))
+        _stickerLibrary=StateObject(wrappedValue:PixelStickerLibrary(loadIndex:peek == nil))
+    }
     var body:some View{
-        ChatContentView(id:id,initialMessageID:initialMessageID)
+        ChatContentView(id:id,initialMessageID:initialMessageID,peek:peek)
             .environmentObject(attachmentLibrary)
             .environmentObject(stickerLibrary)
     }
@@ -384,7 +391,7 @@ struct PixelChatHistory:RandomAccessCollection{
 }
 
 struct ChatContentView: View {
-    // The menu mounts this same surface, without the navigation/session host.
+    // The menu mounts the same session and surface, without navigation or interactive effects.
     private var isPeek:Bool{peek != nil}
     @Environment(\.pixelAccent) private var pixelGreen
     

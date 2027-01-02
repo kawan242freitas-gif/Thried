@@ -1,6 +1,6 @@
 {
   "name": "pixel-messenger-ios",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "private": true,
   "description": "Native SwiftUI + Rust; Expo CLI is only used to submit the macOS build job."
 }

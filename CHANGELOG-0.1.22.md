@@ -1,0 +1,5 @@
+# Thried iOS 0.1.22 (build 23)
+- Nova conversa: o cabeçalho e a busca reservam a altura real através do inset nativo, com 12 pontos de espaçamento para o primeiro card. A rolagem continua com blur e navegação alfabética alinhada.
+- Preview: a janela de origem entrega explicitamente geometria e estado de privacidade ao menu. Falta de layout não aparece como cadeado; as conversas trancadas e o aplicativo em segundo plano permanecem protegidos. O modo passivo usa o mesmo contêiner de sessão, sem consultar Fotos, índice de figurinhas ou marcar mensagens lidas.
+- Dados do contato: o símbolo branco de Adicionar ao grupo utiliza uma caixa de 22 pontos dentro do fundo azul de 32, incluindo o distintivo +, sem alterar os outros ícones ou a altura das linhas.
+- Paralaxe: calibração nativa de UIInterpolatingMotionEffect usa dimensões da tela (24–40 pt horizontal e 24–42 pt vertical), com folga independente para todos os extremos. Mantém a imagem em movimento sem deslocar controles e respeita Reduzir Movimento. O editor de foto usa a mesma faixa, independentemente do zoom.

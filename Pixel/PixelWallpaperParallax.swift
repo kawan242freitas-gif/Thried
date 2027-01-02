@@ -1,21 +1,21 @@
 import SwiftUI
 import UIKit
 
-// UIKit maps device tilt to the motion layer natively. This effect is used
-// only for actual full-size photo wallpapers, never the foreground bubbles,
-// the header controls, or miniature theme cards.
+// UIKit maps tilt to the photo layer natively. Foreground bubbles, controls,
+// live video wallpaper and miniature theme cards remain stationary.
 struct PixelWallpaperParallaxImage:UIViewRepresentable{
     let image:UIImage
     var enabled:Bool=true
+    var motionViewport:CGSize?=nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     func makeUIView(context:Context)->PixelWallpaperMotionHost{
         let view=PixelWallpaperMotionHost(frame:.zero)
-        view.configure(image:image,enabled:enabled && !reduceMotion && scenePhase == .active)
+        view.configure(image:image,enabled:enabled && !reduceMotion && scenePhase == .active,viewport:motionViewport)
         return view
     }
     func updateUIView(_ uiView:PixelWallpaperMotionHost,context:Context){
-        uiView.configure(image:image,enabled:enabled && !reduceMotion && scenePhase == .active)
+        uiView.configure(image:image,enabled:enabled && !reduceMotion && scenePhase == .active,viewport:motionViewport)
     }
     static func dismantleUIView(_ uiView:PixelWallpaperMotionHost,coordinator:()){
         uiView.removeEffect()
@@ -24,9 +24,10 @@ struct PixelWallpaperParallaxImage:UIViewRepresentable{
 
 final class PixelWallpaperMotionHost:UIView{
     private let imageView=UIImageView()
-    private let amplitude:CGFloat=10
     private var group:UIMotionEffectGroup?
+    private var installedRange:PixelWallpaperMotionGeometry?
     private var motionAllowed=false
+    private var motionViewport:CGSize?
     override init(frame:CGRect){
         super.init(frame:frame)
         isUserInteractionEnabled=false;accessibilityElementsHidden=true
@@ -37,40 +38,46 @@ final class PixelWallpaperMotionHost:UIView{
         addSubview(imageView)
     }
     required init?(coder:NSCoder){fatalError("init(coder:) has not been implemented")}
-    func configure(image:UIImage,enabled:Bool){
+    func configure(image:UIImage,enabled:Bool,viewport:CGSize?){
         if imageView.image !== image{imageView.image=image}
-        if motionAllowed != enabled{
-            motionAllowed=enabled
+        if motionAllowed != enabled || motionViewport != viewport{
+            motionAllowed=enabled;motionViewport=viewport
+            if !enabled{removeEffect()}
             setNeedsLayout()
         }
-        updateEffect()
     }
     override func layoutSubviews(){
         super.layoutSubviews()
-        // Extend the photo by the maximum translation on every side, so
-        // leaning the device cannot expose an empty strip around the edges.
-        let bleed:CGFloat=motionAllowed ? amplitude+1:0
-        imageView.frame=bounds.insetBy(dx:-bleed,dy:-bleed)
+        let range=PixelWallpaperMotionGeometry(viewport:motionViewport ?? bounds.size,enabled:motionAllowed)
+        // The photo has a guaranteed edge reserve for both extreme tilts.
+        // Adjust the model position, not the effect's presentation values.
+        let frame=range.imageFrame(in:bounds)
+        imageView.bounds=CGRect(origin:.zero,size:frame.size)
+        imageView.center=CGPoint(x:frame.midX,y:frame.midY)
+        updateEffect(range)
     }
     override func didMoveToWindow(){
         super.didMoveToWindow()
-        updateEffect()
+        if window == nil{removeEffect()}else{setNeedsLayout()}
     }
     func removeEffect(){
         if let group{imageView.removeMotionEffect(group)}
-        group=nil
+        group=nil;installedRange=nil
     }
-    private func updateEffect(){
-        guard motionAllowed,window != nil else{removeEffect();return}
-        guard group==nil else{return}
+    private func updateEffect(_ range:PixelWallpaperMotionGeometry){
+        guard motionAllowed,window != nil,bounds.width>0,bounds.height>0,range.moves else{removeEffect();return}
+        // A quantized screen-point range keeps the native interpolation alive
+        // across repeated updates, and recalibrates only when size changes.
+        guard installedRange != range || group==nil else{return}
+        removeEffect()
         let horizontal=UIInterpolatingMotionEffect(keyPath:"center.x",type:.tiltAlongHorizontalAxis)
-        horizontal.minimumRelativeValue = -amplitude
-        horizontal.maximumRelativeValue = amplitude
+        horizontal.minimumRelativeValue = -range.horizontal
+        horizontal.maximumRelativeValue = range.horizontal
         let vertical=UIInterpolatingMotionEffect(keyPath:"center.y",type:.tiltAlongVerticalAxis)
-        vertical.minimumRelativeValue = -amplitude
-        vertical.maximumRelativeValue = amplitude
+        vertical.minimumRelativeValue = -range.vertical
+        vertical.maximumRelativeValue = range.vertical
         let motion=UIMotionEffectGroup();motion.motionEffects=[horizontal,vertical]
         imageView.addMotionEffect(motion)
-        group=motion
+        group=motion;installedRange=range
     }
 }

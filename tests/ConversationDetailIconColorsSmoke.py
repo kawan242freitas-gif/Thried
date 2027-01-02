@@ -17,6 +17,13 @@ assert '.foregroundStyle(.white)' in tile and '.accessibilityHidden(true)' in ti
 cp=(root/"ContactDetailView.swift").read_text()
 assert "contactSettingsIcon(symbol:icon,asset:asset)" in cp
 assert "PixelSettingsIconTile(background:tint.color)" in cp
+assert contact["person.2.badge.plus"]=="blue"
+fit=cp.split('}else if symbol=="person.2.badge.plus"{',1)[1].split('}else{',1)[0]
+assert 'Image(systemName:symbol).resizable().scaledToFit()' in fit
+assert '.frame(width:22,height:22)' in fit
+assert 'var size:CGFloat=32' in tile
+assert '.frame(width:32,height:24)' in cp
+assert 22+2*5==32
 assert 'showMedia=true' in cp and 'showStarred=true' in cp
 gp=(root/"GroupCreationDemo.swift").read_text()
 assert 'PixelGroupSettingsPNGIcon(asset:asset)' in gp

@@ -8,7 +8,8 @@ struct NewConversationView:View {
     var onChoose:(UUID)->Void = {_ in}
     @State private var search=""
     @State private var scrollOffset:CGFloat=0
-    @State private var headerHeight:CGFloat=114
+    @State private var headerHeight:CGFloat=128
+    private let headerGap:CGFloat=12
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var creating=false
     @State private var groupCreation=false
@@ -20,15 +21,17 @@ struct NewConversationView:View {
     @State private var openedNotice=false
     private var contacts:[Conversation]{model.conversations.filter{!$0.isUnknownSender && !$0.isBroadcast && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || ($0.phone?.localizedCaseInsensitiveContains(search) ?? false) || ($0.username?.localizedCaseInsensitiveContains(search.replacingOccurrences(of:"@",with:"")) ?? false))}.sorted{$0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending}}
     var body:some View{
-        GeometryReader{geo in
+        GeometryReader{_ in
             ScrollViewReader{reader in
                 ZStack(alignment:.top){
                     ScrollView{
                         VStack(alignment:.leading,spacing:0){
-                            Color.clear.frame(height:headerHeight)
+                            // Offset marker for iOS 17 only. The actual header
+                            // clearance is reserved by the native safe-area inset.
+                            Color.clear.frame(height:0)
                                 .background{GeometryReader{g in
                                     Color.clear.preference(key:PixelOffsetKey.self,
-                                        value:-g.frame(in:.named("new-conversation-scroll")).minY)
+                                        value:max(0,headerHeight+headerGap-g.frame(in:.named("new-conversation-scroll")).minY))
                                 }}
                             contactContent
                         }
@@ -37,19 +40,19 @@ struct NewConversationView:View {
                     .scrollIndicators(.hidden)
                     .scrollDismissesKeyboard(.interactively)
                     .modifier(PixelAccountScrollTracking(offset:$scrollOffset))
-                    alphabetIndex(reader:reader,viewportHeight:geo.size.height)
+                    // Reserve the real rendered height in this layout pass.
+                    // The rounded first card never starts behind the search.
+                    .safeAreaInset(edge:.top,spacing:headerGap){
+                        fixedHeader
+                            .background{PixelScrollHeaderBackdrop(offset:scrollOffset,base:pixelSurface(0.09))}
+                            .onGeometryChange(for:CGFloat.self){proxy in proxy.size.height}action:{height in
+                                if height.isFinite,height>0,abs(headerHeight-height)>0.5{headerHeight=height}
+                            }
+                    }
+                    alphabetIndex(reader:reader)
                         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.trailing)
-                        .padding(.top,headerHeight)
+                        .padding(.top,headerHeight+headerGap)
                         .padding(.trailing,1)
-                    fixedHeader
-                        .background{PixelScrollHeaderBackdrop(offset:scrollOffset,base:pixelSurface(0.09))}
-                        .background{GeometryReader{g in
-                            Color.clear.preference(key:PixelNewConversationHeaderHeightKey.self,value:g.size.height)
-                        }}
-                        .zIndex(1)
-                }
-                .onPreferenceChange(PixelNewConversationHeaderHeightKey.self){height in
-                    if height>0,abs(headerHeight-height)>0.5{headerHeight=height}
                 }
             }
         }
@@ -112,16 +115,15 @@ struct NewConversationView:View {
         }
         .padding(.horizontal,16).padding(.bottom,25)
     }
-    private func alphabetIndex(reader:ScrollViewProxy,viewportHeight:CGFloat)->some View{
+    private func alphabetIndex(reader:ScrollViewProxy)->some View{
         VStack(spacing:1){
             ForEach(Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ#"),id:\.self){letter in
                 Button{
                     if let c=contacts.first(where:{$0.title.uppercased().hasPrefix(String(letter))}){
-                        // Account for the pinned overlay so the row is not
-                        // scrolled behind the translucent search/header.
-                        let y=min(1,max(0,headerHeight/max(1,viewportHeight-52)))
+                        // The scroll viewport now includes the native inset,
+                        // so .top lands below the pinned search automatically.
                         withAnimation(reduceMotion ? nil:.easeOut(duration:0.2)){
-                            reader.scrollTo(c.id,anchor:UnitPoint(x:0.5,y:y))
+                            reader.scrollTo(c.id,anchor:.top)
                         }
                     }
                 }label:{
@@ -135,10 +137,4 @@ struct NewConversationView:View {
     private func option(_ name:String,icon:String,subtitle:String?=nil,action:@escaping()->Void)->some View{Button(action:action){HStack(spacing:20){Group{if name=="Nova transmissão"{AccountGlyph(icon:.broadcast,color:pixelGreen,size:25)}else{Image(systemName:icon).font(.system(size:23,weight:.light)).foregroundStyle(pixelGreen)}}.frame(width:36);VStack(alignment:.leading,spacing:3){Text(name).font(.system(size:17)).foregroundStyle(pixelInk);if let subtitle{Text(subtitle).font(.system(size:13)).foregroundStyle(pixelMuted).lineLimit(2)}};Spacer()}.padding(.horizontal,20).frame(minHeight:51).contentShape(Rectangle())}.buttonStyle(.plain)}
     private func startCreate(_ isGroup:Bool){if isGroup{groupCreation=true}else{creating=true}}
     private func showNotice(_ label:String){notice=label;openedNotice=true}
-}
-
-
-private struct PixelNewConversationHeaderHeightKey:PreferenceKey{
-    static var defaultValue:CGFloat=114
-    static func reduce(value:inout CGFloat,nextValue:()->CGFloat){value=nextValue()}
 }

@@ -305,6 +305,12 @@ private struct ContactDetailContent: View {
                 if let asset{
                     Image(asset).renderingMode(.template).resizable().scaledToFit()
                         .frame(width:24,height:24)
+                }else if symbol=="person.2.badge.plus"{
+                    // The badge makes this SF Symbol unusually wide. Fit the
+                    // complete artwork (including +) inside a 22pt box,
+                    // leaving 5pt clearance on all sides of the 32pt tile.
+                    Image(systemName:symbol).resizable().scaledToFit()
+                        .frame(width:22,height:22)
                 }else{
                     Image(systemName:symbol).font(.system(size:20,weight:.regular))
                 }

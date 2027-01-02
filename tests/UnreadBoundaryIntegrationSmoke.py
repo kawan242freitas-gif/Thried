@@ -15,7 +15,7 @@ assert 'anchor=boundary.firstVisible(in:visibleIDs)' in c
 assert 'unreadQuantity=boundary.countRemaining(in:visibleIDs)' in c
 assert 'if let first=history.unreadIndex{' in c and 'PixelUnreadMessageBand(count:history.unreadQuantity)' in c
 assert 'index+1==history.unreadIndex' in c
-assert 'ChatContentView(id:id,peek:g)' in peek and 'chat.unreadBoundary' in peek
+assert 'ChatSession(id:id,initialMessageID:nil,peek:g)' in peek and 'chat.unreadBoundary' in peek
 assert 'PixelUnreadMessageBand(' not in peek and 'PixelChatPeekHistoryPlan' not in peek
 assert 'let history=anchoredHistory(scroll,target:target)' in c and 'history.task(id:target)' in c
 assert c.count('positionOpening(target,reader:reader)')==2

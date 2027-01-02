@@ -16,7 +16,7 @@ struct PixelStickerAsset:Identifiable,Codable,Equatable {
     private let directory=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
         .appendingPathComponent("PixelStickers",isDirectory:true)
     private var index:URL {directory.appendingPathComponent("index.json")}
-    init(){if let data=try? Data(contentsOf:index),let saved=try? JSONDecoder().decode([PixelStickerAsset].self,from:data){assets=saved}}
+    init(loadIndex:Bool=true){if loadIndex,let data=try? Data(contentsOf:index),let saved=try? JSONDecoder().decode([PixelStickerAsset].self,from:data){assets=saved}}
     var packs:[String]{
         let names=Set(assets.map(\.pack))
         let saved=UserDefaults.standard.stringArray(forKey:"pixel.sticker.packOrder") ?? []

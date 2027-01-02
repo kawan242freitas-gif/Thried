@@ -15,12 +15,30 @@ peek=read("ChatPeekDemo")
 chat=read("ChatView")
 model=read("Model")
 root_view=read("RootView")
-assert root_view.count("ChatPeekDemo(")==2 and root_view.count("PixelChatPeekSource()")==1
+assert root_view.count("PixelChatPeekMenu(")==2 and root_view.count("PixelChatPeekSource()")==1
 for row in ("chat","c"):
-    assert "preview:{ChatPeekDemo(id:"+row+".id)}" in root_view
-wrapper=section(peek,"struct ChatPeekDemo:","// Lay out the message")
-for guard in ("scenePhase == .active","!appLock.locked","let chat=model.chat(id)","chat.locked != true"):
-    assert wrapper.index(guard)<wrapper.index("ChatContentView(id:id,peek:g)")
+    assert ".modifier(PixelChatPeekMenu(id:"+row+".id){" in root_view
+assert root_view.count('Label("Trancar conversa"')>=2
+source=section(peek,"struct PixelChatPeekSource:","struct PixelChatPeekMenu<")
+menu=section(peek,"struct PixelChatPeekMenu<","private struct ChatPeekDemo:")
+wrapper=section(peek,"private struct ChatPeekDemo:","// Lay out the message")
+assert r"@Environment(\.scenePhase)" in source and ".onChange(of:phase,initial:true)" in source
+assert "UIScene.willDeactivateNotification" in source and "UIScene.didActivateNotification" in source
+assert "UIScene.didEnterBackgroundNotification" in source and "UIScene.didDisconnectNotification" in source
+assert source.count("scene === origin.scene")==2 and ".onDisappear{origin.state.active=false}" in source
+assert "probe?.window" in peek and "window.bounds.size" in peek and "window.safeAreaInsets" in peek
+assert "connectedScenes" not in peek and "UIScreen.main" not in peek
+assert menu.index("let preview=ChatPeekDemo(id:id,origin:origin,model:model,appLock:appLock)") < menu.index(".contextMenu(")
+assert ".environmentObject(model)" in menu and ".environmentObject(shakeFeedback)" in menu
+assert ".contextMenu(menuItems:menuItems,preview:{preview})" in menu
+assert "@Environment" not in wrapper and "scenePhase" not in wrapper and "pixelChatWindow" not in peek
+for obj in ("origin","model","appLock"):
+    assert "@ObservedObject var "+obj+":" in wrapper
+for check in ("origin.state.presentation(id:id,chat:model.chat(id),appLocked:appLock.locked",
+              "sourceSceneActive:origin.scene.map", "window:origin.windowGeometry","case .ready(let chat,let g):"):
+    assert wrapper.index(check)<wrapper.index("ChatSession(id:id,initialMessageID:nil,peek:g)")
+assert 'Image(systemName:"lock.fill")' in section(wrapper,"case .locked:","case .hidden:")
+assert wrapper.count("lock.fill")==1 and 'accessibilityIdentifier("chat.peek.layout")' in wrapper
 for required in (".id(id)",".allowsHitTesting(false)",".accessibilityElement(children:.ignore)",
                  ".privacySensitive()",r".environment(\.pixelChatPassive,true)",".scaleEffect(g.scale)"):
     assert required in wrapper
@@ -32,7 +50,13 @@ for forbidden in ("UIScreen.main","connectedScenes","ChatPeekHistoryLayout","Vie
 body=section(chat,"struct ChatContentView:","    private var baseChatBody")
 assert "if let peek{" in body and "chatSurface(width:peek.viewport.width,height:peek.viewport.height" in body
 assert "}else{\n            messageActionPresentations(" in body
-assert "ChatContentView(id:id,initialMessageID:initialMessageID)" in chat
+assert "ChatContentView(id:id,initialMessageID:initialMessageID,peek:peek)" in chat
+session=section(chat,"struct ChatSession:View","private struct ChatFooterHeightKey")
+assert ".environmentObject(attachmentLibrary)" in session and ".environmentObject(stickerLibrary)" in session
+assert "StatusPhotoLibrary(passive:peek != nil)" in session and "PixelStickerLibrary(loadIndex:peek == nil)" in session
+assert "init(passive:Bool=false){status=passive ? .notDetermined" in read("StatusPhotoLibrary")
+assert "init(loadIndex:Bool=true){if loadIndex" in read("PixelStickers")
+assert ".environmentObject(appLock)" in menu
 surface=section(chat,"private func chatSurface(","private func interactiveSurface")
 assert "messageScroll(" in surface and "topHeader" in surface and "pinnedBanner(" in surface
 assert "measuredChatFooter(" in surface and "PixelChatRecadoBubble(" in surface
@@ -65,7 +89,7 @@ else:
     source="\n".join([
         "import Foundation",
         "#if canImport(CoreGraphics)\nimport CoreGraphics\n#endif",
-        section(peek,"enum PixelChatPresentationGeometry","private struct PixelChatWindowKey"),
+        section(peek,"enum PixelChatPresentationGeometry","private struct PixelChatPassiveKey"),
         section(chat,"struct PixelChatHistory","struct ChatContentView:"),
         section(model,"struct Message:","func pixelProfileInitials("),
         section(read("PixelUnreadMessageBand"),"extension Conversation","/// The divider"),

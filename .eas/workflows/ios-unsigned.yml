@@ -87,7 +87,10 @@ jobs:
       - name: Testar wallpapers Live
         run: python3 tests/LiveWallpaperSmoke.py
       - name: Testar controle de paralaxe
-        run: python3 tests/WallpaperParallaxSmoke.py
+        run: |
+          swiftc Pixel/PixelWallpaperMotionGeometry.swift tests/WallpaperMotionGeometrySmoke.swift -o /tmp/thried-wallpaper-motion-tests
+          /tmp/thried-wallpaper-motion-tests
+          python3 tests/WallpaperParallaxSmoke.py
       - name: Testar animacoes de recebimento de mensagem
         run: |
           swiftc Pixel/PixelIncomingMessageMotion.swift tests/IncomingMessageMotionSmoke.swift -o /tmp/thried-incoming-motion-tests

@@ -19,11 +19,15 @@ assert "if expanded && offset>1" in chat
 assert 'withTransaction(transaction){reader.scrollTo("full",anchor:.top)}' in chat
 assert 'PixelCollapsingSearchBar(offset:filtersExpanded ? 0:offset)' in chat
 sheet=(root/"NewConversationView.swift").read_text()
-assert 'Color.clear.frame(height:headerHeight)' in sheet
+assert 'Color.clear.frame(height:0)' in sheet
+assert 'Color.clear.frame(height:headerHeight)' not in sheet
+assert '.safeAreaInset(edge:.top,spacing:headerGap)' in sheet
+assert 'private let headerGap:CGFloat=12' in sheet
 assert 'PixelAccountScrollTracking(offset:$scrollOffset)' in sheet
-assert 'fixedHeader\n                        .background{PixelScrollHeaderBackdrop(offset:scrollOffset,base:pixelSurface(0.09))}' in sheet
-assert 'PixelNewConversationHeaderHeightKey' in sheet and '.zIndex(1)' in sheet
-assert 'UnitPoint(x:0.5,y:y)' in sheet and 'viewportHeight-52' in sheet
+assert 'fixedHeader\n                            .background{PixelScrollHeaderBackdrop(offset:scrollOffset,base:pixelSurface(0.09))}' in sheet
+assert '.onGeometryChange(for:CGFloat.self)' in sheet and '.padding(.top,headerHeight+headerGap)' in sheet
+assert 'PixelNewConversationHeaderHeightKey' not in sheet
+assert 'reader.scrollTo(c.id,anchor:.top)' in sheet
 for action in ['Novo grupo','Novo contato','Nova transmissão','Novo evento']:
     assert action in sheet
 assert 'onChoose(c.id);dismiss()' in sheet and 'PixelSearchField(text:$search' in sheet
