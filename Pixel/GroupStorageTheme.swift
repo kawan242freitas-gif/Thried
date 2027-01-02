@@ -283,6 +283,7 @@ private struct GroupThemeValues {
     var photo: Data
     var brightness: Double
     var pattern: Bool
+    var parallax: Bool
 }
 
 private struct GroupThemeDefaults: DynamicProperty {
@@ -291,13 +292,15 @@ private struct GroupThemeDefaults: DynamicProperty {
     @AppStorage("pixel.theme.photo") private var photo = Data()
     @AppStorage("pixel.theme.brightness") private var brightness = 0.15
     @AppStorage("pixel.theme.pattern") private var pattern = false
+    @AppStorage("pixel.theme.parallax") private var parallax = true
 
     func resolving(_ prefs: DemoGroupPreferences) -> GroupThemeValues {
         let effectiveWallpaper = prefs.themeWallpaper ?? wallpaper
         let effectivePhoto = prefs.themeWallpaper == nil ? photo : (prefs.themePhoto ?? Data())
         return GroupThemeValues(wallpaper:effectiveWallpaper,bubble:prefs.themeBubble ?? bubble,
                                 photo:effectiveWallpaper == -1 ? effectivePhoto : Data(),
-                                brightness:prefs.themeBrightness ?? brightness,pattern:prefs.themePattern ?? pattern)
+                                brightness:prefs.themeBrightness ?? brightness,pattern:prefs.themePattern ?? pattern,
+                                parallax:prefs.themeParallax ?? parallax)
     }
 }
 
@@ -367,7 +370,7 @@ struct GroupChatThemeView: View {
             }
         }.pixelAccountResetMenu(expanded:$morphMenu){PixelMorphMenuRow(title:"Redefinir tema"){
                 morphMenu=false
-                modifyGroupTheme(model,id:id){$0.themeBubble=nil;$0.themeWallpaper=nil;$0.themeBrightness=nil;$0.themePattern=nil;$0.themePhoto=nil}
+                modifyGroupTheme(model,id:id){$0.themeBubble=nil;$0.themeWallpaper=nil;$0.themeBrightness=nil;$0.themePattern=nil;$0.themeParallax=nil;$0.themePhoto=nil}
             }
         }.sheet(item:$preview){request in
             GroupThemePreview(id:id,request:request,chooseBubble:true)
@@ -427,7 +430,7 @@ private struct GroupWallpaperThemeView: View {
         }
         .pixelAccountResetMenu(expanded:$morphMenu,multiline:true){PixelMorphMenuRow(title:"Redefinir papel de parede"){
                 morphMenu=false
-                modifyGroupTheme(model,id:id){$0.themeWallpaper=nil;$0.themePhoto=nil;$0.themePattern=nil;$0.themeBrightness=nil}
+                modifyGroupTheme(model,id:id){$0.themeWallpaper=nil;$0.themePhoto=nil;$0.themePattern=nil;$0.themeParallax=nil;$0.themeBrightness=nil}
             }
         }
         .sheet(item:$preview,onDismiss:{picker=nil}){request in GroupThemePreview(id:id,request:request,chooseBubble:false)}
@@ -487,10 +490,10 @@ private struct GroupThemePreview: View {
         ThemePreview(initial:request.choice,chooseBubble:chooseBubble,photo:request.photo,
                      startingBubble:chooseBubble && request.choice != 0 && request.choice != current.wallpaper
                      ? bubblePalette[max(0,request.choice)%bubblePalette.count] : current.bubble,
-                     startingBrightness:current.brightness,startingPattern:current.pattern,
-                     scopeNote:"Somente você pode ver esse tema.",onPhotoCommit:{croppedPhoto=$0}) { wallpaper,bubble,brightness,pattern in
+                     startingBrightness:current.brightness,startingPattern:current.pattern,startingParallax:current.parallax,
+                     scopeNote:"Somente você pode ver esse tema.",onPhotoCommit:{croppedPhoto=$0}) { wallpaper,bubble,brightness,pattern,parallax in
             modifyGroupTheme(model,id:id){
-                $0.themeWallpaper=wallpaper;$0.themeBrightness=brightness;$0.themePattern=pattern
+                $0.themeWallpaper=wallpaper;$0.themeBrightness=brightness;$0.themePattern=pattern;$0.themeParallax=parallax
                 $0.themePhoto=wallpaper == -1 ? (croppedPhoto ?? request.photo) : nil
                 if chooseBubble || wallpaper == -1{$0.themeBubble=bubble}
             }

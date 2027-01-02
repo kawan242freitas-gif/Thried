@@ -131,6 +131,7 @@ struct Conversation: Identifiable, Codable, Equatable {
     var qrProfileID:UUID?=nil
     // Separate from group metadata and backwards-compatible with old records.
     var contactSavePhotosPreference:String?=nil
+    var contactRecado:PixelChatRecado?=nil
     var savePhotosPreference:String{
         let value=(group ? groupPreferences?.savePhotos:contactSavePhotosPreference) ?? "Padrão"
         return ["Padrão","Sempre","Nunca"].contains(value) ? value:"Padrão"
@@ -168,6 +169,9 @@ struct PixelProfile: Codable { var name = "Meu perfil"; var handle = "pixel"; va
     private var nextOwnStatusID = -1
     var nextStatusExpiry:Date?{(ownStatuses + statusInbox.stories).compactMap(\.expiresAt).min()}
     var unreadMessageCount:Int { unreadMessageCount(excluding:nil) }
+    var unreadConversationCount:Int {
+        conversations.filter{ !$0.archived && $0.locked != true && $0.unread>0 }.count
+    }
     func unreadMessageCount(excluding id:UUID?)->Int {
         conversations.filter{ $0.id != id && !$0.archived && $0.locked != true && $0.manuallyUnread != true }
             .reduce(0){$0+max(0,$1.unread)}
@@ -201,7 +205,10 @@ struct PixelProfile: Codable { var name = "Meu perfil"; var handle = "pixel"; va
     }
     func contactStatusRing(for id:UUID,now:Date=Date())->PixelContactStatusRingState{
         guard let contact=chat(id),contact.isPerson,!contact.isUnknownSender,
-              contact.blocked != true,!contact.title.hasPrefix("Minhas notas") else{return .none}
+              contact.blocked != true else{return .none}
+        if contact.title.hasPrefix("Minhas notas"){
+            return ownStatuses.contains(where:{$0.isActive(at:now)}) ? .unseen:.none
+        }
         let active=statusInbox.activeStories(for:id,now:now)
         guard !active.isEmpty else{return .none}
         let unseen=active.contains{story in
@@ -431,26 +438,55 @@ struct PixelProfile: Codable { var name = "Meu perfil"; var handle = "pixel"; va
     func chat(_ id: UUID) -> Conversation? { conversations.first { $0.id == id } }
     static let incomingDemoID=UUID(uuidString:"0E7A62F2-3D3D-43FC-A9EE-CF05F4EE0249")!
     @Published private(set) var demoMessagePending=false
+    @Published private(set) var typingConversationID:UUID?
+    @Published private(set) var latestIncomingMessage:PixelIncomingMessageEvent?
+    @Published var incomingNoticeOpenChatID:UUID?
+
     // Explicitly triggered local simulation. No network or actual contact is used.
+    // Create an empty demo row only if needed, as a single committed change;
+    // typing remains ephemeral and never changes unread counts or activity dates.
     func scheduleIncomingDemoMessage(){
         guard !demoMessagePending else{return}
-        demoMessagePending=true
-        DispatchQueue.main.asyncAfter(deadline:.now()+5){[weak self] in
-            guard let self else{return}
-            self.demoMessagePending=false
-            let id=Self.incomingDemoID
-            if self.chat(id)==nil{
-                self.conversations.insert(Conversation(id:id,title:"Teste de mensagens",initials:"TM",color:2,messages:[],lastActivityAt:Date()),at:0)
-            }
-            guard self.chat(id)?.blocked != true else{return}
-            let reading=self.activeChatID==id && self.chatScreenVisible && UIApplication.shared.applicationState == .active
-            self.change(id){c in
-                c.messages.append(Message(text:"Nova mensagem de demonstração.",mine:false))
-                c.lastActivityAt=Date()
-                c.unread=reading ? 0 : (c.manuallyUnread == true ? 1 : max(0,c.unread)+1)
-                c.manuallyUnread=false
-            }
+        let id=Self.incomingDemoID
+        if chat(id)==nil{
+            var next=conversations
+            next.insert(Conversation(id:id,title:"Teste de mensagens",initials:"TM",color:2,messages:[],lastActivityAt:Date()),at:0)
+            guard persistHistory(next) else{return}
+            conversations=next
         }
+        guard chat(id)?.blocked != true else{return}
+        demoMessagePending=true
+        DispatchQueue.main.asyncAfter(deadline:.now()+PixelIncomingMessageMotion.typingDelay){[weak self] in
+            guard let self,self.demoMessagePending,let target=self.chat(id),target.blocked != true,target.locked != true else{return}
+            self.typingConversationID=id
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+PixelIncomingMessageMotion.simulationDelay){[weak self] in
+            guard let self else{return}
+            defer{
+                self.typingConversationID=nil
+                self.demoMessagePending=false
+            }
+            self.receiveIncomingMessage(Message(text:"Nova mensagem de demonstração.",mine:false),in:id)
+        }
+    }
+
+    // Single receipt path: a successful commit updates the message, activity,
+    // unread badge, list filter and native navbar from one conversation snapshot.
+    @discardableResult func receiveIncomingMessage(_ message:Message,in id:UUID)->Bool{
+        guard !message.mine,let target=chat(id),target.blocked != true,
+              !target.messages.contains(where:{$0.id==message.id}) else{return false}
+        let reading=activeChatID==id && chatScreenVisible && UIApplication.shared.applicationState == .active
+        guard change(id,{c in
+            c.messages.append(message)
+            c.lastActivityAt=message.date
+            c.unread=PixelIncomingMessageMotion.unreadAfterReceipt(previous:c.unread,manuallyUnread:c.manuallyUnread==true,reading:reading)
+            c.manuallyUnread=false
+        }) else{return false}
+        if typingConversationID==id{typingConversationID=nil}
+        if PixelIncomingMessageMotion.canNotify(reading:reading,blocked:target.blocked==true,locked:target.locked==true,archived:target.archived,muted:target.muted==true){
+            latestIncomingMessage=PixelIncomingMessageEvent(conversationID:id,messageID:message.id)
+        }
+        return true
     }
     func markRead(_ id: UUID) { change(id) { $0.unread = 0; $0.manuallyUnread = false } }
     func markUnread(_ id:UUID){change(id){if $0.unread == 0 { $0.manuallyUnread = true }; $0.unread=max(1,$0.unread)}}
@@ -508,7 +544,7 @@ struct PixelProfile: Codable { var name = "Meu perfil"; var handle = "pixel"; va
     func send(_ text: String, to id: UUID, replyingTo: Message? = nil,messageID:UUID=UUID()) -> Bool {
         let content = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard content.withCString({ pixel_validate_message($0) }), let target=chat(id),target.blocked != true,target.groupPreferences?.leftGroup != true,(!target.isBroadcast || !validBroadcastRecipients(Set(target.broadcastRecipientIDs ?? [])).isEmpty) else { return false }
-        return change(id) { $0.messages.append(Message(id:messageID,text: content, mine: true, replyToID: replyingTo?.id, quotedText: replyingTo.map { chatReplySnippet($0) }, quotedMine: replyingTo?.mine)); $0.lastActivityAt = Date(); $0.unread = 0; $0.manuallyUnread = false }
+        return change(id) { $0.messages.append(Message(id:messageID,text: content, mine: true, replyToID: replyingTo?.kind=="recado" ? nil:replyingTo?.id, quotedText: replyingTo.map { chatReplySnippet($0) }, quotedMine: replyingTo?.mine)); $0.lastActivityAt = Date(); $0.unread = 0; $0.manuallyUnread = false }
     }
     func toggleReaction(_ reaction: String, message: UUID, in id: UUID) {
         change(id) { chat in
@@ -633,7 +669,7 @@ struct PixelProfile: Codable { var name = "Meu perfil"; var handle = "pixel"; va
     }
     func sendRecording(_ data:Data,duration:Int,to id:UUID,replyingTo:Message?=nil)->Bool{
         guard !data.isEmpty,data.count<=2_500_000,duration>0,duration<=120,let target=chat(id),target.blocked != true,target.groupPreferences?.leftGroup != true,(!target.isBroadcast || !validBroadcastRecipients(Set(target.broadcastRecipientIDs ?? [])).isEmpty) else{return false}
-        return change(id){$0.messages.append(Message(text:"",mine:true,kind:"voice",duration:duration,replyToID:replyingTo?.id,quotedText:replyingTo.map{chatReplySnippet($0)},quotedMine:replyingTo?.mine,recordedAudio:data));$0.lastActivityAt=Date()}
+        return change(id){$0.messages.append(Message(text:"",mine:true,kind:"voice",duration:duration,replyToID:replyingTo?.kind=="recado" ? nil:replyingTo?.id,quotedText:replyingTo.map{chatReplySnippet($0)},quotedMine:replyingTo?.mine,recordedAudio:data));$0.lastActivityAt=Date()}
     }
     // Camera share is an explicit, bounded all-or-nothing local transaction.
     // Only changed conversation/message rows are written.

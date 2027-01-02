@@ -47,12 +47,14 @@ enum PixelSettingsIconColor:UInt32 {
 
 struct PixelSettingsIconTile<Glyph:View>:View{
     let background:Color
+    var size:CGFloat=32
+    var cornerRadius:CGFloat=8
     @ViewBuilder var glyph:()->Glyph
     var body:some View{
         glyph()
             .foregroundStyle(.white)
-            .frame(width:32,height:32)
-            .background(background,in:RoundedRectangle(cornerRadius:8))
+            .frame(width:size,height:size)
+            .background(background,in:RoundedRectangle(cornerRadius:cornerRadius))
             .accessibilityHidden(true)
     }
 }

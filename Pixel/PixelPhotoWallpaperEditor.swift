@@ -52,6 +52,7 @@ struct PixelWallpaperCropTransform:Equatable {
 struct PixelPhotoWallpaperSurface:View {
     let image:UIImage
     let brightness:Double
+    var parallax:Bool=true
     @Binding var transform:PixelWallpaperCropTransform
     @Binding var viewport:CGSize
     @State private var gestureBase:PixelWallpaperCropTransform?
@@ -61,7 +62,7 @@ struct PixelPhotoWallpaperSurface:View {
             let size=current.scaledSize(image:image.size,viewport:geo.size)
             ZStack{
                 Color.black
-                PixelWallpaperParallaxImage(image:image)
+                PixelWallpaperParallaxImage(image:image,enabled:parallax)
                     .frame(width:size.width,height:size.height)
                     .position(x:geo.size.width/2+current.offset.width,y:geo.size.height/2+current.offset.height)
                     .allowsHitTesting(false)

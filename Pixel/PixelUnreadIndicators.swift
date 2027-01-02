@@ -79,9 +79,9 @@ struct PixelUnreadTabIcon:View {
                 }
             }else if count>0{
                 Text(pixelUnreadLabel(count)).font(.system(size:11,weight:.medium))
-                    .foregroundStyle(badgeInk ?? (hybridChats ? Color.white:Color.black)).monospacedDigit().padding(.horizontal,3)
+                    .foregroundStyle(hybridChats ? callBadgeInk:(badgeInk ?? Color.black)).monospacedDigit().padding(.horizontal,3)
                     .frame(minWidth:20,minHeight:20)
-                    .background(hybridChats ? Color(red:0.86,green:0.14,blue:0.23):accent,in:Capsule())
+                    .background(accent,in:Capsule())
                     .offset(x:0,y:0)
             }
         }.frame(width:38,height:32)

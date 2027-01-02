@@ -55,7 +55,7 @@ struct AccountNotificationsView:View{
         AccountCard{AccountToggle(title:"Mostrar prévia",value:$preview)}.padding(.top,35);AccountNote(text:"Uma prévia das mensagens será exibida nas notificações.")
         AccountCard{AccountToggle(title:"Lembretes por email",value:$email)}.padding(.top,24);AccountNote(text:"Receba lembretes do que você pode ter perdido, como mensagens ou ligações.")
         Button{reset=true}label:{AccountCard{AccountRow(title:"Redefinir configurações de notificação",arrow:false,color:.red)}}.buttonStyle(.plain).padding(.top,24)
-        AccountNote(text:"As opções são salvas localmente. Notificações, sons e emails reais ainda não estão conectados.")
+        AccountNote(text:"Os banners de mensagens simuladas funcionam no app. Notificações do servidor, sons e emails reais ainda não estão conectados.")
     }.sheet(isPresented:$ring){AccountSoundSheet(selection:$ringtone,ringtone:true)}.confirmationDialog("Redefinir configurações de notificação?",isPresented:$reset,titleVisibility:.visible){Button("Redefinir",role:.destructive){for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("pixel.notif."){UserDefaults.standard.removeObject(forKey:k)};reminders=true;preview=true;email=false;badge="Limpa quando você confere todas as mensagens e ligações";style="Banners";ringtone="Padrão";revision+=1};Button("Cancelar",role:.cancel){}}}
 }
 struct AccountSoundSheet:View{

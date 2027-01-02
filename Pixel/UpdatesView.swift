@@ -198,6 +198,8 @@ private struct UpdatesScrollTracking:ViewModifier {
 
 struct UpdatesView: View {
     @EnvironmentObject private var model:PixelStore
+    @EnvironmentObject private var floatingStatus:PixelStatusFloatingController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.pixelAccent) private var pixelGreen
     
     @FocusState private var rootSearchFocused:Bool
@@ -381,12 +383,17 @@ struct UpdatesView: View {
         guard story.isActive() else{model.pruneStatuses();return}
         // Start with the earliest still active own status, preserving each
         // independently posted item until its own publication deadline.
-        if story.isOwn{
-            viewerSequence=model.ownStatuses.filter{$0.isActive()}
-            viewer=viewerSequence.first
-        }else{
-            viewerSequence = story.channel && hideChannelStatuses ? [story] : orderedStories.filter{!$0.isOwn}
+        if story.channel{
+            // Channels keep their native full-screen route and menus.
+            viewerSequence=hideChannelStatuses ? [story]:orderedStories.filter{!$0.isOwn}
             viewer=story
+        }else if story.isOwn{
+            let active=model.ownStatuses.filter{$0.isActive()}
+            guard let first=active.first else{return}
+            floatingStatus.open(first,sequence:active,reduceMotion:reduceMotion)
+        }else{
+            let active=orderedStories.filter{!$0.channel && !$0.archived && !$0.isOwn}
+            floatingStatus.open(story,sequence:active,reduceMotion:reduceMotion)
         }
     }
     private func isStorySeen(_ story: UpdateStory) -> Bool {
@@ -537,6 +544,13 @@ struct StatusViewerDemo: View {
     var onViewSegment: (Int,Int)->Void = {_,_ in}
     var isLiked: (Int,Int)->Bool = {_,_ in false}
     var onToggleLike: (Int,Int)->Void = {_,_ in}
+    // The root host owns one viewer identity and a stable window geometry.
+    // Pausing while compact never changes the segment or the player instance.
+    var managedViewport:PixelStatusViewportGeometry?=nil
+    var floatingPaused=false
+    var floatingChromeHidden=false
+    var onMinimize:(()->Void)?=nil
+    var onDisplayedStory:(Int)->Void={_ in}
     @Environment(\.pixelAccent) private var accent
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -548,6 +562,8 @@ struct StatusViewerDemo: View {
     @State private var menu=false
     @State private var reply=""
     @State private var replyExpanded=false
+    @State private var replyFocusToken=UUID()
+    @State private var replyChromeTransitioning=false
     @State private var statusViewport:PixelStatusViewportGeometry?
     @State private var replyCollapsedAt=Date.distantPast
     @State private var loadedOnce=false
@@ -591,8 +607,8 @@ struct StatusViewerDemo: View {
     private struct StatusClockKey:Equatable{let story:Int;let segment:Int;let active:Bool}
     private var canReply:Bool{!story.channel && !story.isOwn && !story.archived}
     private var canAdvance:Bool{
-        scenePhase == .active && !closing && !menu && pressStarted == nil && !replyExpanded &&
-        !replyFocused && reply.isEmpty && replyAttachment == nil && notice.isEmpty && !story.archived && cubeTarget == nil && !cubeSettling
+        scenePhase == .active && !floatingPaused && !closing && !menu && pressStarted == nil && !replyExpanded &&
+        !replyFocused && !replyChromeTransitioning && reply.isEmpty && replyAttachment == nil && notice.isEmpty && !story.archived && cubeTarget == nil && !cubeSettling
     }
     private var statusClockKey:StatusClockKey{.init(story:story.id,segment:segment,active:canAdvance)}
 
@@ -620,6 +636,7 @@ struct StatusViewerDemo: View {
         }
         .background{
             PixelStatusViewportProbe{value in
+                guard managedViewport==nil else{return}
                 // A keyboard transition can change the controls' visible
                 // height, but never the fixed media viewport.
                 var transaction=Transaction(animation:nil)
@@ -627,7 +644,7 @@ struct StatusViewerDemo: View {
                 withTransaction(transaction){statusViewport=value}
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(managedViewport == nil ? .dark:nil)
         .photosPicker(isPresented:$replyPhotoPicker,selection:$replyPhotoItem,matching:.images)
         .onChange(of:replyPhotoItem){_,item in
             guard let item else{return}
@@ -667,7 +684,7 @@ struct StatusViewerDemo: View {
                 if !statusTouch,pressStarted != nil,!cubeSettling{pressStarted=nil;resetCube()}
             }}
         }
-        .onChange(of:scenePhase){_,phase in if phase != .active{pressStarted=nil;replyFocused=false;resetCube()}else if !story.isActive(){closeViewer()}}
+        .onChange(of:scenePhase){_,phase in if phase != .active{pressStarted=nil;replyFocusToken=UUID();replyChromeTransitioning=false;replyFocused=false;resetCube()}else if !story.isActive(){closeViewer()}}
         .task(id:statusClockKey){
             guard canAdvance else{return}
             let key=statusClockKey
@@ -717,6 +734,10 @@ struct StatusViewerDemo: View {
                                 .accessibilityAction(named:Text(replyExpanded ? "Recolher resposta":"Responder")){
                                     if replyExpanded{collapseReply()}else if canReply{openReply()}
                                 }
+                                .accessibilityAction(named:Text("Minimizar status")){
+                                    if replyExpanded{collapseReply()}
+                                    else if let onMinimize,!story.channel,!story.archived{onMinimize()}
+                                }
                         }
                         header(foreground,displayed:story)
                             .opacity(replyExpanded ? 0.58:1).zIndex(2)
@@ -727,21 +748,32 @@ struct StatusViewerDemo: View {
                                     Label("Adicionar ao status",systemImage:"plus.circle").font(.system(size:13,weight:.semibold)).foregroundStyle(.black).padding(8).background(.white,in:Capsule())
                                 }.buttonStyle(.plain)
                             }
-                            if !replyExpanded && !story.isText && !story.caption.isEmpty{
+                            if !story.isText && !story.caption.isEmpty{
                                 Text(story.caption).font(.system(size:20,weight:.medium)).multilineTextAlignment(.center)
                                     .foregroundStyle(.white).shadow(color:.black.opacity(0.9),radius:4,y:1)
                                     .padding(.horizontal,16).padding(.bottom,11)
+                                    .opacity(replyExpanded ? 0:1)
+                                    .accessibilityHidden(replyExpanded)
                             }
                         }.allowsHitTesting(story.archived)
-                        if replyExpanded && canReply{
+                        if canReply{
+                            // Keep the reaction layer independent of the bottom composer.
+                            // This ensures that a keyboard resize cannot remount its field.
                             replyPanel
+                                .opacity(replyExpanded ? 1:0)
+                                .offset(y:replyExpanded || reduceMotion ? 0:16)
+                                .allowsHitTesting(replyExpanded)
+                                .accessibilityHidden(!replyExpanded)
                                 .zIndex(3)
-                                .transition(reduceMotion ? .identity : .opacity.combined(with:.offset(y:12)))
                         }
                     }.frame(maxWidth:.infinity,maxHeight:.infinity).clipped()
-                    if !replyExpanded { footer(foreground) }
-                }
-                if menu {
+                    if canReply {
+                        replyComposer(foreground)
+                    } else {
+                        footer(foreground)
+                    }
+                }.opacity(floatingChromeHidden ? 0:1)
+                if menu && !floatingChromeHidden {
                     Color.black.opacity(0.002).ignoresSafeArea().onTapGesture{menu=false}.zIndex(4)
                 }
                 if !replyExpanded { PixelGlassMorphMenu(expanded:$menu,size:44,
@@ -751,7 +783,8 @@ struct StatusViewerDemo: View {
                     outlineTrigger:true,triggerColor:foreground) {
                     ScrollView { VStack(spacing:0){statusMenuRows}.padding(.vertical,6) }.scrollIndicators(.hidden)
                 }.padding(.trailing,4).padding(.top,14)
-                    .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topTrailing).zIndex(5)
+                    .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topTrailing)
+                    .opacity(floatingChromeHidden ? 0:1).zIndex(5)
                 }
             }
     }
@@ -815,7 +848,7 @@ struct StatusViewerDemo: View {
     }
 
     private func fixedMediaLayer(for displayed:UpdateStory,segmentIndex:Int,preview:Bool,image:UIImage?,geo:GeometryProxy)->some View{
-        let frame=statusViewport?.mediaFrame ?? CGRect(
+        let frame=managedViewport?.mediaFrame ?? statusViewport?.mediaFrame ?? CGRect(
             x:-geo.safeAreaInsets.leading,y:-geo.safeAreaInsets.top,
             width:geo.size.width+geo.safeAreaInsets.leading+geo.safeAreaInsets.trailing,
             height:geo.size.height+geo.safeAreaInsets.top+geo.safeAreaInsets.bottom)
@@ -843,7 +876,7 @@ struct StatusViewerDemo: View {
                 } else {
                     Color.black
                     if !preview,let movie=displayed.videoMedia{
-                        PixelStatusMovieSurface(media:movie,paused:scenePhase != .active || closing || menu || pressStarted != nil || cubeTarget != nil || cubeSettling || replyExpanded || replyFocused || !reply.isEmpty || !notice.isEmpty)
+                        PixelStatusMovieSurface(media:movie,paused:scenePhase != .active || floatingPaused || closing || menu || pressStarted != nil || cubeTarget != nil || cubeSettling || replyExpanded || replyFocused || replyChromeTransitioning || !reply.isEmpty || replyAttachment != nil || !notice.isEmpty)
                             .id(movie.id).frame(width:g.size.width,height:g.size.height)
                     }else if let image {
                         Image(uiImage:image).resizable().scaledToFill()
@@ -855,8 +888,8 @@ struct StatusViewerDemo: View {
                     }
                     LinearGradient(colors:[.black.opacity(0.46),.clear,.clear,.black.opacity(0.36)],startPoint:.top,endPoint:.bottom)
                 }
-                if !preview && replyExpanded{
-                    Color.black.opacity(0.25)
+                if !preview{
+                    Color.black.opacity(replyExpanded ? 0.25:0)
                 }
             }.frame(width:g.size.width,height:g.size.height).clipped()
         }.allowsHitTesting(false)
@@ -880,31 +913,12 @@ struct StatusViewerDemo: View {
 
     private func footer(_ foreground:Color)->some View {
         VStack(spacing:5){
-            if !story.channel && !story.isOwn && !story.archived {
-                Rectangle().fill(foreground.opacity(0.3)).frame(height:1).padding(.horizontal,8)
-            }
             HStack(spacing:4){
                 if story.archived || story.isOwn{
                     Spacer();PixelRoundButton(icon:"eye",size:38,glyph:20,label:"Visualizações"){notice="Nenhuma visualização real nesta prévia."};Spacer()
                 }else if story.channel{
                     Spacer()
                     PixelRoundButton(icon:"arrow.triangle.2.circlepath",size:38,glyph:20,label:"Recompartilhar"){notice="Compartilhamento simulado."}
-                    heart
-                }else{
-                    HStack(spacing:9){
-                        Button(action:openReply){
-                            Text(reply.isEmpty ? "Responder":reply)
-                                .font(.system(size:15)).foregroundStyle(reply.isEmpty ? pixelMuted:.white)
-                                .lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)
-                                .frame(minHeight:44).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityLabel("Responder ao status")
-                        ForEach(["😍","😂","😮"],id:\.self){e in
-                            Button(e){notice="Reação simulada: "+e}.font(.system(size:23))
-                                .frame(minHeight:44).accessibilityLabel("Reagir "+e)
-                        }
-                    }.padding(.horizontal,12).frame(height:40)
-                        .background(.ultraThinMaterial,in:Capsule())
-                        .overlay{Capsule().strokeBorder(.white.opacity(0.18),lineWidth:0.7)}
                     heart
                 }
             }.buttonStyle(.plain).padding(.horizontal,12)
@@ -914,9 +928,11 @@ struct StatusViewerDemo: View {
     private let quickReplyEmoji=["😍","😂","😮","😢","🙏","👏","🎉","💯"]
     private var replyPanel:some View{
         GeometryReader{geo in
-            let available=max(0,geo.size.height-headerHeight-96)
-            let tile=max(34,min(62,(available-88)/2))
-            let gridGap=max(4,min(16,(available-2*tile-60)/2))
+            // Use the stable window, not the changing keyboard proposal, for
+            // reaction cell dimensions. Compact windows use smaller cells.
+            let window=managedViewport?.windowSize ?? statusViewport?.windowSize ?? UIScreen.main.bounds.size
+            let tile=max(34,min(62,(window.height-470)/3))
+            let gridGap=max(4,min(16,(window.height-510)/9))
             VStack(spacing:6){
                 Text("Toque para enviar").font(.system(size:14,weight:.medium)).foregroundStyle(.white)
                     .padding(.top,headerHeight+5)
@@ -955,10 +971,9 @@ struct StatusViewerDemo: View {
                         }
                     }.padding(.horizontal,24)
                 }
-                Spacer(minLength:0)
-                expandedReplyComposer
-            }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
-                .padding(.bottom,7)
+            }.frame(maxWidth:.infinity,alignment:.top)
+                // Only the visible reaction controls participate in hit testing.
+                // The rest of the media retains the downward swipe recognizer.
                 .simultaneousGesture(DragGesture(minimumDistance:20,coordinateSpace:.global).onEnded{value in
                     if PixelStatusReplyGesturePolicy.vertical(x:value.translation.width,y:value.translation.height,expanded:true,canReply:canReply) == .collapseReply{
                         collapseReply()
@@ -983,9 +998,9 @@ struct StatusViewerDemo: View {
         }.buttonStyle(.plain).accessibilityLabel(label).accessibilityAddTraits(replyStickerMode == stickers ? .isSelected:[])
     }
 
-    private var expandedReplyComposer:some View{
+    private func replyComposer(_ foreground:Color)->some View{
         VStack(alignment:.leading,spacing:5){
-            if let attachment=replyAttachment{
+            if let attachment=replyAttachment,replyExpanded{
                 HStack(spacing:6){
                     Image(systemName:attachment.label == "Foto" ? "photo":"waveform")
                     Text(attachment.label).font(.caption)
@@ -994,30 +1009,80 @@ struct StatusViewerDemo: View {
                     }
                     Button{replyAttachment=nil}label:{Image(systemName:"xmark.circle.fill")}.accessibilityLabel("Remover anexo")
                 }.foregroundStyle(.white).padding(8).background(.ultraThinMaterial,in:Capsule())
+                    .padding(.horizontal,12)
+                    .transition(.opacity)
             }
-            HStack(spacing:7){
+            Rectangle().fill(foreground.opacity(0.3))
+                .frame(height:replyExpanded ? 0:1).padding(.horizontal,8)
+                .opacity(replyExpanded ? 0:1).accessibilityHidden(true)
+            HStack(spacing:0){
+                // The same TextField and glass capsule are present in both states.
+                // Only sibling widths/visibility change; native keyboard safe-area
+                // movement takes this one composer along without a second entrance.
                 replyGlassButton("plus",label:"Escolher foto"){replyFocused=false;replyPhotoPicker=true}
                     .disabled(replyLoading)
+                    .frame(width:replyExpanded ? 44:0,height:44).clipped()
+                    .opacity(replyExpanded ? 1:0)
+                    .allowsHitTesting(replyExpanded).accessibilityHidden(!replyExpanded)
+                    .padding(.trailing,replyExpanded ? 7:0)
                 HStack(spacing:6){
-                    TextField("",text:$reply).focused($replyFocused)
+                    TextField("",text:$reply,prompt:Text(replyExpanded ? "":"Responder").foregroundStyle(pixelMuted))
+                        .focused($replyFocused)
                         .font(.system(size:17)).foregroundStyle(.white).tint(accent)
                         .accessibilityLabel("Mensagem de resposta")
                         .submitLabel(.send).onSubmit{sendReply()}
+                        .allowsHitTesting(replyExpanded)
+                        .accessibilityHidden(!replyExpanded)
+                        .overlay{
+                            if !replyExpanded{
+                                Button(action:openReply){Color.clear.contentShape(Rectangle())}
+                                    .buttonStyle(.plain).accessibilityLabel("Responder ao status")
+                            }
+                        }
                     Button{
                         withAnimation(reduceMotion ? nil:.easeOut(duration:0.16)){replyStickerMode.toggle()}
                     }label:{
                         ChatStickerGlyph().stroke(.white,style:StrokeStyle(lineWidth:1.7,lineCap:.round,lineJoin:.round))
                             .frame(width:20,height:20).frame(width:28,height:36)
                     }.buttonStyle(.plain).accessibilityLabel("Alternar figurinhas")
-                }.padding(.horizontal,9).frame(height:42)
+                        .frame(width:replyExpanded ? 28:0).clipped()
+                        .allowsHitTesting(replyExpanded).accessibilityHidden(!replyExpanded)
+                        .opacity(replyExpanded ? 1:0)
+                    HStack(spacing:9){
+                        ForEach(["😍","😂","😮"],id:\.self){e in
+                            Button(e){notice="Reação simulada: "+e}.font(.system(size:23))
+                                .frame(width:28).frame(minHeight:44).accessibilityLabel("Reagir "+e)
+                        }
+                    }.frame(width:replyExpanded ? 0:102).clipped()
+                        .allowsHitTesting(!replyExpanded).accessibilityHidden(replyExpanded)
+                        .opacity(replyExpanded ? 0:1)
+                }.padding(.horizontal,replyExpanded ? 9:12).frame(height:42)
                     .background(.ultraThinMaterial,in:Capsule())
                     .overlay{Capsule().strokeBorder(.white.opacity(0.23),lineWidth:0.8)}
                 replyGlassButton("camera",label:"Câmera"){replyFocused=false;replyCamera=true}
-                PixelRoundButton(icon:canSendReply ? "paperplane.fill":"mic.fill",size:40,glyph:20,tint:accent,label:canSendReply ? "Enviar resposta":"Gravar áudio"){
-                    if canSendReply{sendReply()}else{replyFocused=false;replyVoice=true}
-                }.disabled(replyLoading)
-            }.padding(.horizontal,12)
-        }
+                    .frame(width:replyExpanded ? 44:0,height:44).clipped()
+                    .opacity(replyExpanded ? 1:0)
+                    .allowsHitTesting(replyExpanded).accessibilityHidden(!replyExpanded)
+                    .padding(.leading,replyExpanded ? 7:0)
+                ZStack{
+                    heart
+                        .opacity(replyExpanded ? 0:1)
+                        .allowsHitTesting(!replyExpanded).accessibilityHidden(replyExpanded)
+                    PixelRoundButton(icon:canSendReply ? "paperplane.fill":"mic.fill",size:40,glyph:20,tint:accent,label:canSendReply ? "Enviar resposta":"Gravar áudio"){
+                        if canSendReply{sendReply()}else{replyFocused=false;replyVoice=true}
+                    }.disabled(replyLoading)
+                        .opacity(replyExpanded ? 1:0)
+                        .allowsHitTesting(replyExpanded).accessibilityHidden(!replyExpanded)
+                }.frame(width:44,height:44).padding(.leading,replyExpanded ? 7:4)
+            }.buttonStyle(.plain).padding(.horizontal,12)
+        }.padding(.bottom,7)
+            .simultaneousGesture(DragGesture(minimumDistance:20,coordinateSpace:.global).onEnded{value in
+                switch PixelStatusReplyGesturePolicy.vertical(x:value.translation.width,y:value.translation.height,expanded:replyExpanded,canReply:canReply){
+                case .openReply:openReply()
+                case .collapseReply:collapseReply()
+                default:break
+                }
+            })
     }
     private var canSendReply:Bool{!reply.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || replyAttachment != nil}
     private func replyGlassButton(_ icon:String,label:String,action:@escaping()->Void)->some View{
@@ -1030,22 +1095,37 @@ struct StatusViewerDemo: View {
     }
 
     private func openReply(){
-        guard canReply,!closing,!cubeSettling,story.isActive() else{return}
+        guard canReply,!replyExpanded,!closing,!cubeSettling,!floatingPaused,story.isActive() else{return}
         resetCube();pressStarted=nil;menu=false
-        withAnimation(reduceMotion ? nil:.easeOut(duration:0.19)){replyExpanded=true;replyStickerMode=false}
-        restoreReplyFocus()
+        replyFocusToken=UUID()
+        replyChromeTransitioning=false
+        // A persistent field can request first responder immediately. The
+        // keyboard owns the vertical layout animation; the spring changes
+        // only visible controls, not the media viewport or keyboard offset.
+        withAnimation(reduceMotion ? nil:.smooth(duration:0.32,extraBounce:0)){replyExpanded=true;replyStickerMode=false}
+        replyFocused=true
     }
     private func restoreReplyFocus(){
+        let token=replyFocusToken
         DispatchQueue.main.async{
-            guard replyExpanded,canReply,!closing,!replyPhotoPicker,!replyCamera,!replyVoice else{return}
+            guard replyFocusToken==token,scenePhase == .active,replyExpanded,canReply,!closing,!floatingPaused,story.isActive(),!replyPhotoPicker,!replyCamera,!replyVoice else{return}
             replyFocused=true
         }
     }
     private func collapseReply(){
         guard replyExpanded else{return}
-        replyFocused=false
+        let token=UUID()
+        replyFocusToken=token
         replyCollapsedAt=Date()
-        withAnimation(reduceMotion ? nil:.easeOut(duration:0.19)){replyExpanded=false;replyStickerMode=false}
+        replyChromeTransitioning=true
+        replyFocused=false
+        withAnimation(reduceMotion ? nil:.smooth(duration:0.28,extraBounce:0)){replyExpanded=false;replyStickerMode=false}
+        // Resume only after the native keyboard and composer have settled.
+        // A rapid reopen invalidates the old completion.
+        DispatchQueue.main.asyncAfter(deadline:.now()+(reduceMotion ? 0.2:0.4)){
+            guard replyFocusToken==token,!replyExpanded,!closing else{return}
+            replyChromeTransitioning=false
+        }
     }
     private func sendReply(){
         guard canSendReply,!replyLoading else{return}
@@ -1074,6 +1154,7 @@ struct StatusViewerDemo: View {
     }
 
     private func loadStory(){
+        onDisplayedStory(story.id)
         statusPhoto=story.photoJPEG.flatMap{UIImage(data:$0)}
         if likeStates[story.id] == nil {
             likeStates[story.id]=Set((0..<frameCount).filter{isLiked(story.id,$0)})
@@ -1085,7 +1166,7 @@ struct StatusViewerDemo: View {
         closing=true
         resetCube()
         pressStarted=nil
-        replyFocused=false;replyExpanded=false;replyAttachment=nil
+        replyFocusToken=UUID();replyChromeTransitioning=false;replyFocused=false;replyExpanded=false;replyAttachment=nil
         replyImportTask?.cancel()
         menu=false
         onClose()
@@ -1210,7 +1291,12 @@ struct StatusViewerDemo: View {
             case .closeStatus:
                 // A gesture crossing the overlay and media recognizers must
                 // not collapse the reply AND dismiss the status.
-                if Date().timeIntervalSince(replyCollapsedAt)>0.3{closeViewer()}
+                if Date().timeIntervalSince(replyCollapsedAt)>0.3{
+                    if let onMinimize,!story.channel,!story.archived{
+                        resetCube();pressStarted=nil;menu=false;replyFocused=false
+                        onMinimize()
+                    }else{closeViewer()}
+                }
             case .none:break
             }
         }else if !replyExpanded && axis==nil && abs(x)<12 && abs(y)<12 && duration<0.32{
@@ -1248,7 +1334,7 @@ struct StatusViewerDemo: View {
         withTransaction(t){
             forward=target.forward
             currentStory=target.story;segment=target.segment
-            progress=0;reply="";replyExpanded=false;replyFocused=false;replyAttachment=nil;menu=false;following=true
+            progress=0;reply="";replyFocusToken=UUID();replyChromeTransitioning=false;replyExpanded=false;replyFocused=false;replyAttachment=nil;menu=false;following=true
             loadStory();resetCube()
         }
         // Previewed and cancelled faces are never marked as viewed.

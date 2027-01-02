@@ -26,7 +26,7 @@ assert 'scenePhase == .active' in live and '!reduceMotion' in live
 assert 'window == nil{player?.pause()}' in live and 'view.releasePlayer()' in live
 assert 'Image(entry.poster)' in live and 'animate && !reduceMotion && visible' in live
 assert 'var animateLive:Bool=false' in appearance and 'entry(for:choice)' in appearance
-assert 'parallax:true,animateLive:true)' in chat and 'parallax:true,animateLive:true)' in appearance
+assert 'parallax:!isPeek && wallpaperParallax,animateLive:!isPeek)' in chat and 'parallax:parallax,animateLive:true)' in appearance
 assert appearance.count('("Live",PixelLiveWallpaperCatalog.ids)')==2
 assert group.count('("Live",PixelLiveWallpaperCatalog.ids)')==2
 assert 'PixelLiveWallpaperCatalog.adjacent(choice,direction:direction)' in appearance

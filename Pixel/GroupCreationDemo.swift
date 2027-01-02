@@ -18,6 +18,7 @@ struct DemoGroupPreferences:Codable,Equatable{
     var themeWallpaper:Int?=nil
     var themeBrightness:Double?=nil
     var themePattern:Bool?=nil
+    var themeParallax:Bool?=nil
     var themePhoto:Data?=nil
     var defaultReactions:[String]?=nil
     var savePhotos:String?=nil
@@ -52,6 +53,8 @@ struct GroupCreationDemo:View{
     @State private var name=""
     @State private var prefs=DemoGroupPreferences()
     @State private var photo=false
+    @State private var creationMemberHeaderHeight:CGFloat=129
+    @State private var creationMemberScrollOffset:CGFloat=0
     private var people:[Conversation]{model.conversations.filter{$0.isPerson && !$0.isUnknownSender && !$0.title.hasPrefix("Minhas notas")}}
     private var chosen:[Conversation]{people.filter{selected.contains($0.id)}}
     private var contacts:[Conversation]{people.filter{search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || ($0.phone ?? "").localizedCaseInsensitiveContains(search) || ($0.username ?? "").localizedCaseInsensitiveContains(search)}}
@@ -71,19 +74,68 @@ struct GroupCreationDemo:View{
         .overlay{if discardGroup{discardOverlay}}
         .sheet(isPresented:$photo){GroupPhotoLibrary(title:"Adicionar foto do grupo"){data in prefs.photoJPEG=data;prefs.cover=nil}}
     }
-    private var memberScreen:some View{VStack(spacing:0){
-        HStack(spacing:12){PixelRoundButton(icon:"xmark",glyph:25,label:"Fechar"){if selected.isEmpty{dismiss()}else{discardGroup=true}};VStack(spacing:2){Text("Adicionar membros").font(.system(size:16,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.75);Text("\(selected.count)/1.499").font(.system(size:11))}.frame(maxWidth:.infinity);greenButton("Avançar",enabled:!selected.isEmpty){step = .details}}.padding(.horizontal,16).padding(.vertical,14)
-        PixelSearchField(text:$search,placeholder:"Nome, telefone, @nomedeusuario ou…",glass:true).padding(.horizontal,16).padding(.bottom,12)
-        ScrollViewReader{reader in ZStack(alignment:.trailing){ScrollView{VStack(alignment:.leading,spacing:24){
-            if !chosen.isEmpty{ScrollView(.horizontal){HStack(spacing:10){ForEach(chosen){c in memberBadge(c)}}.padding(16)}.scrollIndicators(.hidden).background(accountSheetCard,in:RoundedRectangle(cornerRadius:25))}
-            if search.isEmpty && !initialMembers.isEmpty{contactSection("Deste grupo",list:contacts.filter{initialMembers.contains($0.id)})}
-            else if search.isEmpty && !contacts.isEmpty{contactSection("Contatos frequentes",list:Array(contacts.prefix(8)))}
-            ForEach(letters,id:\.self){letter in contactSection(letter,list:contacts.filter{String($0.title.prefix(1)).uppercased()==letter}).id(letter)}
-            if contacts.isEmpty{ContentUnavailableView("Nenhum contato",systemImage:"person.crop.circle")}
-        }.padding(.horizontal,16).padding(.bottom,30)}.scrollIndicators(.hidden)
-        VStack(spacing:0){ForEach(Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ#"),id:\.self){char in Button{withAnimation(.snappy){reader.scrollTo(String(char),anchor:.top)}}label:{Text(String(char)).font(.system(size:10)).foregroundStyle(pixelGreen).frame(width:14,height:13)}.buttonStyle(.plain)};Image(systemName:"person.2.fill").font(.system(size:10)).foregroundStyle(pixelGreen)}
-        }}
-    }}
+    private var memberScreen:some View{
+        ZStack(alignment:.top){
+            ScrollViewReader{reader in
+                ZStack(alignment:.trailing){
+                    ScrollView{
+                        VStack(spacing:0){
+                            Color.clear.frame(height:0).background{GeometryReader{g in
+                                Color.clear.preference(key:PixelOffsetKey.self,value:creationMemberHeaderHeight-g.frame(in:.named("group-create-members")).minY)
+                            }}
+                            VStack(alignment:.leading,spacing:24){
+                                if !chosen.isEmpty{
+                                    ScrollView(.horizontal){HStack(spacing:10){ForEach(chosen){c in memberBadge(c)}}.padding(16)}
+                                        .scrollIndicators(.hidden).background(accountSheetCard,in:RoundedRectangle(cornerRadius:25))
+                                }
+                                if search.isEmpty && !initialMembers.isEmpty{
+                                    contactSection("Deste grupo",list:contacts.filter{initialMembers.contains($0.id)})
+                                }else if search.isEmpty && !contacts.isEmpty{
+                                    contactSection("Contatos frequentes",list:Array(contacts.prefix(8)))
+                                }
+                                ForEach(letters,id:\.self){letter in
+                                    contactSection(letter,list:contacts.filter{String($0.title.prefix(1)).uppercased()==letter}).id(letter)
+                                }
+                                if contacts.isEmpty{ContentUnavailableView("Nenhum contato",systemImage:"person.crop.circle")}
+                            }.padding(.horizontal,16).padding(.bottom,30)
+                        }
+                    }
+                    .coordinateSpace(name:"group-create-members")
+                    .contentMargins(.top,creationMemberHeaderHeight,for:.scrollContent)
+                    .modifier(PixelAccountScrollTracking(offset:$creationMemberScrollOffset))
+                    .scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively)
+                    if search.isEmpty && !letters.isEmpty{
+                        VStack(spacing:0){
+                            ForEach(Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ#"),id:\.self){char in
+                                Button{withAnimation(.snappy){reader.scrollTo(String(char),anchor:.top)}}label:{
+                                    Text(String(char)).font(.system(size:10)).foregroundStyle(pixelGreen).frame(width:14,height:13)
+                                }.buttonStyle(.plain)
+                            }
+                            Image(systemName:"person.2.fill").font(.system(size:10)).foregroundStyle(pixelGreen)
+                        }.padding(.top,creationMemberHeaderHeight)
+                    }
+                }
+            }
+            VStack(spacing:0){
+                HStack(spacing:12){
+                    PixelRoundButton(icon:"xmark",glyph:25,label:"Fechar"){if selected.isEmpty{dismiss()}else{discardGroup=true}}
+                    VStack(spacing:2){
+                        Text("Adicionar membros").font(.system(size:16,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                        Text("\(selected.count)/1.499").font(.system(size:11))
+                    }.frame(maxWidth:.infinity)
+                    greenButton("Avançar",enabled:!selected.isEmpty){step = .details}
+                }.padding(.horizontal,16).padding(.vertical,14)
+                PixelSearchField(text:$search,placeholder:"Nome, telefone, @nomedeusuario ou…",glass:true)
+                    .padding(.horizontal,16).padding(.bottom,12)
+            }
+            .background{GeometryReader{g in Color.clear.preference(key:AccountHeaderHeightKey.self,value:g.size.height)}}
+            .background{PixelScrollHeaderBackdrop(offset:creationMemberScrollOffset,base:accountSheetBackground)}
+            .zIndex(1)
+        }
+        .onPreferenceChange(AccountHeaderHeightKey.self){height in
+            if height.isFinite{creationMemberHeaderHeight=max(54,height)}
+        }
+    }
     private func memberBadge(_ c:Conversation)->some View{Button{selected.remove(c.id)}label:{VStack(spacing:6){Avatar(initials:c.initials,color:c.color,size:56).overlay(alignment:.topTrailing){Image(systemName:"xmark").font(.system(size:14,weight:.semibold)).frame(width:23,height:23).background(pixelMuted,in:Circle()).offset(x:4,y:-3)};Text(c.title).font(.system(size:12)).lineLimit(1).frame(width:65)}.frame(width:65)}.buttonStyle(.plain).accessibilityLabel("Remover "+c.title)}
     private func contactSection(_ title:String,list:[Conversation])->some View{VStack(alignment:.leading,spacing:9){AccountSectionLabel(title:title);AccountCard(sheet:true){ForEach(list){c in Button{if selected.contains(c.id){selected.remove(c.id)}else if selected.count<1499{selected.insert(c.id)}}label:{HStack(spacing:16){Avatar(initials:c.initials,color:c.color,size:40);VStack(alignment:.leading,spacing:3){Text(c.title).font(.system(size:17,weight:.semibold)).lineLimit(1).truncationMode(.tail);if let phone=c.phone{Text(phone).font(.system(size:13)).foregroundStyle(pixelMuted)}};Spacer();Image(systemName:selected.contains(c.id) ? "checkmark.circle.fill":"circle").font(.system(size:23)).foregroundStyle(selected.contains(c.id) ? pixelGreen:pixelMuted)}.padding(.horizontal,20).frame(minHeight:51).contentShape(Rectangle())}.buttonStyle(.plain);if c.id != list.last?.id{AccountDivider(leading:76)}}}}}
     private var detailsScreen:some View{VStack(spacing:0){
@@ -119,7 +171,14 @@ struct GroupCreationDemo:View{
                 Text("Deseja descartar o grupo?").font(.headline)
                 Text("Se você sair antes de criar o grupo, as mudanças não ficarão salvas.").font(.subheadline).foregroundStyle(pixelMuted)
                 HStack(spacing:8){
-                    AccountPrimaryButton(title:"Cancelar",dark:true){discardGroup=false}
+                    Button{discardGroup=false}label:{
+                        Text("Cancelar").font(.body.weight(.semibold))
+                            .foregroundStyle(pixelAdaptiveColor(dark:0xFF453A,light:0xC51E2D))
+                            .multilineTextAlignment(.center)
+                            .padding(.vertical,8).padding(.horizontal,12)
+                            .frame(maxWidth:.infinity).frame(minHeight:45)
+                            .pixelGlass(Capsule(),interactive:true)
+                    }.buttonStyle(.plain)
                     AccountPrimaryButton(title:"Descartar"){discardGroup=false;dismiss()}
                 }.padding(.top,12)
             }.padding(24).pixelGlass(RoundedRectangle(cornerRadius:32)).padding(.horizontal,36)
@@ -143,6 +202,8 @@ struct GroupDetailView: View {
     let id: UUID
     var onSearch: () -> Void = {}
     @AppStorage("pixel.demo.avatar") private var myAvatar=0
+    @AppStorage("pixel.profile.mood.emoji") private var ownRecadoEmoji=""
+    @AppStorage("pixel.profile.mood.expiry") private var ownRecadoExpiry:Double=0
     @State private var edit=false
     @State private var editPhoto=false
     @State private var draftPhoto:Data?
@@ -300,7 +361,7 @@ struct GroupDetailView: View {
     private func detailScroll(top:CGFloat,viewport:CGFloat)->some View{
         let scroll=ScrollView{
             VStack(spacing:20){
-                Color.clear.frame(height:top+16)
+                Color.clear.frame(height:PixelDetailAvatarLayout.spacer(top:top,headerHeight:detailHeaderHeight,stackSpacing:20))
                     .background{GeometryReader{g in Color.clear.preference(key:GroupDetailOffsetKey.self,value:-g.frame(in:.named("group-detail-viewport")).minY)}}
                 identity
                 quickActions
@@ -317,6 +378,7 @@ struct GroupDetailView: View {
             }.coordinateSpace(name:"group-detail-content")
                 .padding(.horizontal,16).padding(.bottom,24)
         }.coordinateSpace(name:"group-detail-viewport")
+            .defaultScrollAnchor(.top)
             .scrollIndicators(.hidden)
             .onPreferenceChange(GroupSectionPositions.self){positions in sectionPositions=positions}
         return trackDetailScroll(scroll)
@@ -492,7 +554,12 @@ struct GroupDetailView: View {
                     HStack(spacing:16){
                         Avatar(initials:pixelProfileInitials(model.profile.name),color:myAvatar%5,size:40,photoJPEG:model.profile.photoJPEG)
                         VStack(alignment:.leading,spacing:3){Text("Você").font(.body);Text(prefs.memberTag?.isEmpty==false ? prefs.memberTag!:"Adicionar etiqueta de membro").font(.system(size:12,weight:.semibold)).foregroundStyle(pixelGreen).lineLimit(2)}
-                        Spacer(minLength:3);Text("Admin").font(.caption).foregroundStyle(pixelMuted)
+                        Spacer(minLength:3)
+                        VStack(alignment:.trailing,spacing:3){
+                            Text("Admin").font(.caption).foregroundStyle(pixelMuted)
+                            PixelMemberRecadoLine(recado:PixelChatRecado.own(text:model.profile.bio,emoji:ownRecadoEmoji,expiry:ownRecadoExpiry))
+                                .frame(maxWidth:110,alignment:.trailing)
+                        }
                     }.padding(.horizontal,20).frame(minHeight:51).contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 ForEach(participants){member in AccountDivider(leading:76);Button{selectedMember=member}label:{participantRow(member)}.buttonStyle(.plain)}
@@ -633,7 +700,10 @@ struct GroupDetailView: View {
     private func participantRow(_ member:Conversation)->some View{
         HStack(spacing:14){
             Avatar(initials:member.initials,color:member.color,size:40)
-            Text(member.title).font(.system(size:17)).lineLimit(1).truncationMode(.tail)
+            VStack(alignment:.leading,spacing:3){
+                Text(member.title).font(.system(size:17)).lineLimit(1).truncationMode(.tail)
+                PixelMemberRecadoLine(recado:member.localVisibleRecado)
+            }
             Spacer(minLength:0)
             if prefs.adminIDs?.contains(member.id)==true{Text("Admin").font(.caption).foregroundStyle(pixelMuted)}
             AccountGlyph(icon:.chevron,color:pixelMuted,size:17)

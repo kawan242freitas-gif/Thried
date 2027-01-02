@@ -56,6 +56,14 @@ private struct ContactDetailContent: View {
     @AppStorage("pixel.theme.photo") private var imageData=Data()
     @AppStorage("pixel.theme.brightness") private var brightness=0.15
     @AppStorage("pixel.theme.pattern") private var pattern=false
+    @AppStorage("pixel.profile.mood.emoji") private var profileRecadoEmoji=""
+    @AppStorage("pixel.profile.mood.expiry") private var profileRecadoExpiry:Double=0
+    private var detailRecado:PixelChatRecado?{
+        if chat?.title.hasPrefix("Minhas notas")==true{
+            return PixelChatRecado.own(text:model.profile.bio,emoji:profileRecadoEmoji,expiry:profileRecadoExpiry)
+        }
+        return chat?.localVisibleRecado
+    }
     var chat:Conversation?{model.chat(id)};var title:String{chat?.title ?? "Contato"}
     private var starredCount:Int { chat?.messages.filter{$0.starred==true}.count ?? 0 }
     private var media:[Message] { (chat?.messages ?? []).filter { message in
@@ -63,7 +71,18 @@ private struct ContactDetailContent: View {
     } }
     private var temporaryDuration:String { ((try? JSONDecoder().decode([String:String].self,from:temporaryData)) ?? [:])[id.uuidString] ?? defaultDuration }
     private var compact:CGFloat{min(1,max(0,(offset-110)/80))}
-    var body:some View{GeometryReader{geo in ZStack(alignment:.top){pixelBackground.ignoresSafeArea(.container);ScrollView{VStack(spacing:18){Color.clear.frame(height:geo.safeAreaInsets.top+headerHeight).background{GeometryReader{g in Color.clear.preference(key:PixelOffsetKey.self,value:-g.frame(in:.named("contact-scroll")).minY)}};VStack(spacing:12){contactAvatar;Text(title).font(.title.weight(.bold)).multilineTextAlignment(.center);Text(chat?.phone?.isEmpty == false ? (chat?.phone ?? "") : "@\(chat?.username ?? title.lowercased().split(separator:" ").joined())").font(.system(size:17)).foregroundStyle(pixelMuted)}.padding(.top,20).padding(.bottom,8)
+    var body:some View{GeometryReader{geo in
+        let top=geo.safeAreaInsets.top
+        ZStack(alignment:.top){pixelBackground.ignoresSafeArea(.container);ScrollView{VStack(spacing:18){Color.clear.frame(height:PixelDetailAvatarLayout.spacer(top:top,headerHeight:headerHeight,stackSpacing:18)).background{GeometryReader{g in Color.clear.preference(key:PixelOffsetKey.self,value:-g.frame(in:.named("contact-scroll")).minY)}};VStack(spacing:12){
+                VStack(spacing:0){
+                    if let recado=detailRecado{
+                        PixelDeadlineView(deadline:recado.expiresAt){now in
+                            if recado.isActive(at:now){PixelProfileRecadoBadge(recado:recado)}
+                        }
+                    }
+                    contactAvatar
+                }
+                Text(title).font(.title.weight(.bold)).multilineTextAlignment(.center);Text(chat?.phone?.isEmpty == false ? (chat?.phone ?? "") : "@\(chat?.username ?? title.lowercased().split(separator:" ").joined())").font(.system(size:17)).foregroundStyle(pixelMuted)}.padding(.bottom,8)
             ViewThatFits(in:.horizontal) {
                 HStack(alignment:.top,spacing:10){quickActions}
                     .frame(minWidth:286,maxWidth:.infinity)
@@ -101,9 +120,9 @@ private struct ContactDetailContent: View {
             card{Button{confirmBlock=true}label:{actionLabel(chat?.blocked==true ? "Desbloquear \(title)":"Bloquear \(title)",color:.red)};divider;Button{confirmReport=true}label:{actionLabel("Denunciar \(title)",color:.red)}}
             // No floating tab bar or reserved footer on this destination.
             Color.clear.frame(height:30)
-        }.padding(.horizontal,16)}.coordinateSpace(name:"contact-scroll").scrollIndicators(.hidden)
+        }.padding(.horizontal,16)}.coordinateSpace(name:"contact-scroll").defaultScrollAnchor(.top).scrollIndicators(.hidden)
             .scrollClipDisabled().modifier(PixelAccountScrollTracking(offset:$offset))
-            contactHeader(top:geo.safeAreaInsets.top)}
+            contactHeader(top:top)}
         .ignoresSafeArea(.container,edges:.top)}
         .background(pixelBackground.ignoresSafeArea(.container))
         .toolbar(.hidden,for:.navigationBar)
@@ -248,7 +267,9 @@ private struct ContactDetailContent: View {
         // only the app background is visible; as genuine scroll begins, the
         // material replaces it and samples the content underneath. No mask.
         .background{PixelScrollHeaderBackdrop(offset:max(0,offset))}
-        .onPreferenceChange(AccountHeaderHeightKey.self){headerHeight=$0}
+        .onPreferenceChange(AccountHeaderHeightKey.self){height in
+            if height.isFinite{headerHeight=max(54,height)}
+        }
     }
     private func card<V:View>(@ViewBuilder _ content:()->V)->some View{VStack(spacing:0,content:content).background(pixelCard,in:RoundedRectangle(cornerRadius:25)).clipShape(RoundedRectangle(cornerRadius:25))}
     private var divider:some View{Rectangle().fill(pixelInk.opacity(0.10)).frame(height:0.5).padding(.leading,60).padding(.trailing,16)}

@@ -40,7 +40,10 @@ struct PixelCameraCapture: View {
                 },onVideo:onVideo == nil ? nil:{media in
                     onVideo?(media)
                     if dismissOnCapture{dismiss()}
-                },startVideo:startVideo,onCancel:{dismiss()},onFailure:{phase = .failed},
+                },startVideo:startVideo,onCancel:{dismiss()},onFailure:{
+                        // Background/Control Center interruptions are not capture errors.
+                        if scenePhase == .active && UIApplication.shared.applicationState == .active{phase = .failed}
+                    },
                     onGalleryAsset:onGalleryAsset.map{callback in {asset in callback(asset);dismiss()}},
                     onGalleryBatch:onGalleryBatch.map{callback in {assets in callback(assets);dismiss()}},
                     galleryHighQuality:galleryHighQuality,onGalleryQuality:onGalleryQuality,

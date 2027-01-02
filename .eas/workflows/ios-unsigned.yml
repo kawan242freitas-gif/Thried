@@ -56,14 +56,13 @@ jobs:
           /tmp/thried-filter-tests
       - name: Testar filtro estavel e blur de nova conversa
         run: python3 tests/ChatFilterAndNewConversationSmoke.py
-      - name: Testar fidelidade da geometria de previas
+      - name: Testar preview compartilhado e geometria nativa
+        run: python3 tests/ChatPeekIntegrationSmoke.py
+      - name: Testar faixa das mensagens nao lidas
         run: |
-          printf 'import Foundation\n' > /tmp/PixelChatPeekGeometry.swift
-          sed -n '/^enum PixelChatPresentationGeometry {/,/^}/p' Pixel/ChatPeekDemo.swift >> /tmp/PixelChatPeekGeometry.swift
-          sed -n '/^struct PixelChatPeekGeometry {/,/^}/p' Pixel/ChatPeekDemo.swift >> /tmp/PixelChatPeekGeometry.swift
-          sed -n '/^struct PixelChatPeekHistoryPlan {/,/^}/p' Pixel/ChatPeekDemo.swift >> /tmp/PixelChatPeekGeometry.swift
-          swiftc /tmp/PixelChatPeekGeometry.swift tests/ChatPeekLayoutSmoke.swift -o /tmp/thried-peek-tests
-          /tmp/thried-peek-tests
+          swiftc Pixel/PixelUnreadBoundary.swift tests/UnreadBoundarySmoke.swift -o /tmp/thried-unread-tests
+          /tmp/thried-unread-tests
+          python3 tests/UnreadBoundaryIntegrationSmoke.py
       - name: Testar transicao exclusiva teclado e figurinhas
         run: |
           printf 'import Foundation\n' > /tmp/PixelStickerHandoffGeometry.swift
@@ -87,6 +86,13 @@ jobs:
           python3 tests/ConversationDetailIconColorsSmoke.py
       - name: Testar wallpapers Live
         run: python3 tests/LiveWallpaperSmoke.py
+      - name: Testar controle de paralaxe
+        run: python3 tests/WallpaperParallaxSmoke.py
+      - name: Testar animacoes de recebimento de mensagem
+        run: |
+          swiftc Pixel/PixelIncomingMessageMotion.swift tests/IncomingMessageMotionSmoke.swift -o /tmp/thried-incoming-motion-tests
+          /tmp/thried-incoming-motion-tests
+          python3 tests/IncomingMessageMotionIntegrationSmoke.py
       - name: Testar wallpapers originais
         run: python3 tests/OriginalWallpaperSmoke.py
       - name: Testar selecao do icone do app
@@ -116,6 +122,29 @@ jobs:
           swiftc Pixel/PixelStatusViewportGeometry.swift tests/StatusViewportSmoke.swift -o /tmp/thried-status-viewport-tests
           /tmp/thried-status-viewport-tests
           python3 tests/StatusViewportIntegrationSmoke.py
+          swiftc Pixel/PixelStatusFloatingGeometry.swift tests/StatusFloatingGeometrySmoke.swift -o /tmp/thried-status-floating-tests
+          /tmp/thried-status-floating-tests
+          python3 tests/StatusFloatingIntegrationSmoke.py
+      - name: Testar recado na conversa
+        run: |
+          swiftc Pixel/PixelChatRecado.swift tests/ChatRecadoSmoke.swift -o /tmp/thried-chat-recado-tests
+          /tmp/thried-chat-recado-tests
+          python3 tests/ChatRecadoIntegrationSmoke.py
+      - name: Testar avatares das telas de dados
+        run: |
+          swiftc Pixel/PixelDetailAvatarLayout.swift tests/DetailAvatarLayoutSmoke.swift -o /tmp/thried-detail-avatar-tests
+          /tmp/thried-detail-avatar-tests
+          python3 tests/DetailAvatarLayoutIntegrationSmoke.py
+          python3 tests/GroupRecadoAndEditorSmoke.py
+      - name: Testar retomada da câmera
+        run: |
+          swiftc Pixel/PixelCameraRecoveryPolicy.swift tests/CameraRecoverySmoke.swift -o /tmp/thried-camera-recovery-tests
+          /tmp/thried-camera-recovery-tests
+          python3 tests/CameraRecoveryIntegrationSmoke.py
+          swiftc Pixel/PixelVideoNoteCameraGeometry.swift tests/VideoNoteCameraGeometrySmoke.swift -o /tmp/thried-video-note-camera-tests
+          /tmp/thried-video-note-camera-tests
+          python3 tests/VideoNoteCameraIntegrationSmoke.py
+          python3 tests/NewContactDiscardMenuSmoke.py
       - name: Testar Marketplace local
         run: |
           python3 tests/MarketplaceIntegrationSmoke.py

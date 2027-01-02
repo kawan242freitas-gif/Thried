@@ -10,7 +10,7 @@ let accountSheetBackground = pixelAdaptiveColor(dark: 0x171717, light: 0xF7F7F7)
 enum AccountIcon: String {
     case ellipsis, document, trash, bell, clock, folder, cloud, exit, envelope, search, qr, pencil, diamond, lists, broadcast, calendar, star, laptop, money, key, lock, chat, palette, notification, data, family, hand, help, infinity, plus, back, close, check, arrow, chevron, people, unread, pix, eye, send, reorder, heart, caseBag
 }
-// The six top-level shortcuts use the individually approved colors in
+// All root account categories use the approved semantic palette in
 // both appearances. Other uses of AccountGlyph keep their original ink.
 private extension AccountIcon {
     var shortcutBackground:Color? {
@@ -22,6 +22,17 @@ private extension AccountIcon {
         case .star:tint = .amber
         case .laptop:tint = .teal
         case .money:tint = .green
+        case .diamond:tint = .amber
+        case .key:tint = .blue
+        case .lock:tint = .green
+        case .chat:tint = .blue
+        case .palette:tint = .purple
+        case .notification:tint = .red
+        case .data:tint = .teal
+        case .family:tint = .purple
+        case .hand:tint = .orange
+        case .help:tint = .documentBlue
+        case .infinity:tint = .blue
         default:return nil
         }
         return tint.color
@@ -315,13 +326,13 @@ struct ProfileView:View {
                 Color.clear.frame(height:top+headerHeight).background{GeometryReader{g in Color.clear.preference(key:PixelOffsetKey.self,value:-g.frame(in:.named("account-main")).minY)}}.padding(.bottom,-35)
                 hero.padding(.bottom,-15)
                 section([("Pixel Plus",.diamond)])
-                section(first,coloredIcons:true)
+                section(first)
                 section(second)
                 section([("Convidar amigos",.hand)])
                 section([("Ajuda e feedback",.help)])
                 Group {
-                    AccountCard{NavigationLink{AccountUnavailable(title:"Conta Pixel",detail:"O perfil e as preferências são salvos localmente neste protótipo.")}label:{AccountRow(title:"Conta Pixel",icon:.infinity,subtitle:"Gerencie suas experiências no Pixel e em seus dispositivos.")}.buttonStyle(.plain)}
-                    AccountCard{VStack(alignment:.leading,spacing:18){Text("Também do Pixel").font(.system(size:15));HStack(spacing:0){ForEach([("Conversas",AccountIcon.chat),("Eventos",.calendar),("Perfil",.lists)],id:\.0){item in NavigationLink{AccountUnavailable(title:item.0)}label:{VStack(spacing:9){AccountGlyph(icon:item.1,size:24).frame(width:46,height:46).background(pixelSurface(0.17),in:Circle());Text(item.0).font(.system(size:12)).lineLimit(1).minimumScaleFactor(0.75)}.frame(maxWidth:.infinity)}.buttonStyle(.plain)}}}.padding(16)}
+                    AccountCard{NavigationLink{AccountUnavailable(title:"Conta Pixel",detail:"O perfil e as preferências são salvos localmente neste protótipo.")}label:{AccountRow(title:"Conta Pixel",icon:.infinity,subtitle:"Gerencie suas experiências no Pixel e em seus dispositivos.",iconBackground:AccountIcon.infinity.shortcutBackground)}.buttonStyle(.plain)}
+                    AccountCard{VStack(alignment:.leading,spacing:18){Text("Também do Pixel").font(.system(size:15));HStack(spacing:0){ForEach([("Conversas",AccountIcon.chat),("Eventos",.calendar),("Perfil",.lists)],id:\.0){item in NavigationLink{AccountUnavailable(title:item.0)}label:{VStack(spacing:9){PixelSettingsIconTile(background:item.1.shortcutBackground ?? PixelSettingsIconColor.gray.color,size:46,cornerRadius:11){AccountGlyph(icon:item.1,color:.white,size:24)};Text(item.0).font(.system(size:12)).lineLimit(1).minimumScaleFactor(0.75)}.frame(maxWidth:.infinity)}.buttonStyle(.plain)}}}.padding(16)}
                 }
                 Spacer(minLength:36)
             }.padding(.horizontal,16)}.coordinateSpace(name:"account-main").scrollIndicators(.hidden).modifier(PixelAccountScrollTracking(offset:$offset))
@@ -388,7 +399,7 @@ struct ProfileView:View {
         }.padding(.top,6)
         Text("@"+model.profile.handle).font(.system(size:17)).foregroundStyle(pixelMuted).padding(.top,3)
     }.frame(maxWidth:.infinity)}
-    private func section(_ rows:[(String,AccountIcon)],coloredIcons:Bool=false)->some View {
+    private func section(_ rows:[(String,AccountIcon)])->some View {
         Group{
             if !rows.isEmpty{
                 AccountCard{
@@ -396,9 +407,9 @@ struct ProfileView:View {
                         Button{hideForAccountRoute();accountRoute=pair.0}label:{
                             AccountRow(title:pair.0,icon:pair.1,
                                 notificationCount:pair.0 == "Conversas" ? PixelConversationSettingsNotices.pending(in:seenConversationNotices).count:0,
-                                iconBackground:coloredIcons ? pair.1.shortcutBackground:nil)
+                                iconBackground:pair.1.shortcutBackground)
                         }.buttonStyle(.plain)
-                        if index<rows.count-1{AccountDivider(leading:coloredIcons ? 68:64)}
+                        if index<rows.count-1{AccountDivider(leading:68)}
                     }
                 }
             }

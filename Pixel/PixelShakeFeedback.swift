@@ -64,6 +64,17 @@ struct PixelShakeDetector {
     private var gravity:(Double,Double,Double)?
     private var receivedSample=false
     private var forms=Set<UUID>()
+    private var textEditors=Set<UUID>()
+    @Published private(set) var textEditorVisible=false
+    func setTextEditorVisible(_ token:UUID,visible:Bool){
+        if visible{textEditors.insert(token)}else{textEditors.remove(token)}
+        let next = !textEditors.isEmpty
+        guard textEditorVisible != next else{return}
+        textEditorVisible=next
+        // The bridge must not contend for focus when the form is opening.
+        // CoreMotion remains available through nativeResponderDidResign.
+        if next,let nativeResponder,nativeResponder.isFirstResponder{nativeResponder.resignFirstResponder()}
+    }
     private var voiceDrafts=Set<UUID>()
     @Published private(set) var feedbackVisible=false
     @Published private(set) var voiceBusy=false
@@ -250,7 +261,7 @@ struct PixelNativeShakeBridge:UIViewRepresentable{
         }
     }
     private func attempt(){
-        guard enabled,let controller,controller.listening,
+        guard enabled,let controller,controller.listening,!controller.textEditorVisible,
               UIApplication.shared.applicationState == .active,let window else{
             if isFirstResponder{resignFirstResponder()}
             retry?.invalidate();retry=nil
@@ -304,7 +315,7 @@ struct PixelShakeFeedbackHost<Content:View>:View{
     var body:some View{
         content
             .background{
-                PixelNativeShakeBridge(controller:controller,enabled:canListen && !controller.feedbackVisible)
+                PixelNativeShakeBridge(controller:controller,enabled:canListen && !controller.feedbackVisible && !controller.textEditorVisible)
                     .frame(width:1,height:1)
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
@@ -354,5 +365,18 @@ struct PixelShakeFeedbackHost<Content:View>:View{
         return controller.children.contains{child in
             child.viewIfLoaded?.window != nil && hasBlockingPresentation(child)
         }
+    }
+}
+
+
+// Scoped to text editors that must acquire keyboard focus after presentation.
+// It does not disable the user's shake preference or consume editing taps.
+struct PixelTextEditorFocusScope:ViewModifier{
+    @EnvironmentObject private var controller:PixelShakeFeedbackController
+    @State private var token=UUID()
+    func body(content:Content)->some View{
+        content
+            .onAppear{controller.setTextEditorVisible(token,visible:true)}
+            .onDisappear{controller.setTextEditorVisible(token,visible:false)}
     }
 }

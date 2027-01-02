@@ -24,7 +24,7 @@ struct PixelWallpaperParallaxImage:UIViewRepresentable{
 
 final class PixelWallpaperMotionHost:UIView{
     private let imageView=UIImageView()
-    private let amplitude:CGFloat=6
+    private let amplitude:CGFloat=10
     private var group:UIMotionEffectGroup?
     private var motionAllowed=false
     override init(frame:CGRect){

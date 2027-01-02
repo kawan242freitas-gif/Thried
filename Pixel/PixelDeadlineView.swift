@@ -13,11 +13,16 @@ struct PixelDeadlineKey:Equatable{
 struct PixelDeadlineView<Content:View>:View{
     let deadline:Date?
     @ViewBuilder let content:(Date)->Content
+    @Environment(\.pixelChatPassive) private var passive
     @Environment(\.scenePhase) private var scene
     @State private var now=Date()
     @State private var clockRevision=UUID()
     private var key:PixelDeadlineKey{.init(deadline:deadline,active:scene == .active,clockRevision:clockRevision)}
     var body:some View{
+        if passive{content(Date())}
+        else{liveContent}
+    }
+    private var liveContent:some View{
         content(max(now,Date()))
             .task(id:key){
                 now=Date()

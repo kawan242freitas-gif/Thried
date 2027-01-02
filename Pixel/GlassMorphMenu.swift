@@ -38,6 +38,9 @@ struct PixelGlassMorphMenu<MenuContent: View>: View {
     // Other pages retain the original ellipsis and dimensions.
     var triggerText:String?=nil
     var triggerWidth:CGFloat?=nil
+    // Contact editor: the real close control owns the very same material.
+    var triggerIcon:String?=nil
+    var onTrigger:(()->Void)?=nil
     @ViewBuilder var content: () -> MenuContent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -47,7 +50,8 @@ struct PixelGlassMorphMenu<MenuContent: View>: View {
             expanded: expanded, size: size, menuWidth: menuWidth,
             menuHeight: menuHeight, anchor: anchor, glyph: glyph,
             label: label, accessory:accessory, outlineTrigger:outlineTrigger,triggerColor:triggerColor,
-            triggerText:triggerText,triggerWidth:triggerWidth,toggle: { expanded.toggle() }, menuContent: content()
+            triggerText:triggerText,triggerWidth:triggerWidth,triggerIcon:triggerIcon,
+            toggle:{if let onTrigger{onTrigger()}else{expanded.toggle()}},menuContent:content()
         )
         .animation(reduceMotion ? nil : .linear(duration: expanded ? 0.43 : 0.30), value: expanded)
     }
@@ -67,6 +71,7 @@ private struct PixelGlassMorphSurface<MenuContent: View>: View, Animatable {
     var triggerColor:Color
     var triggerText:String?
     var triggerWidth:CGFloat?
+    var triggerIcon:String?
     var toggle: () -> Void
     var menuContent: MenuContent
 
@@ -122,6 +127,8 @@ private struct PixelGlassMorphSurface<MenuContent: View>: View, Animatable {
                         if let triggerText,accessory == nil{
                             Text(triggerText).font(.body.weight(.medium)).foregroundStyle(triggerColor)
                                 .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal,8)
+                        }else if let triggerIcon{
+                            PixelControlGlyph(name:triggerIcon,size:glyph,color:triggerColor)
                         }else if outlineTrigger{
                             Image(systemName:"ellipsis.circle").font(.system(size:glyph,weight:.regular)).foregroundStyle(triggerColor)
                         }else{

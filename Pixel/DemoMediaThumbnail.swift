@@ -92,6 +92,7 @@ struct DemoLivePhotoBadge:View {
 // Display-only original loops for the local GIF examples. The animation is
 // procedural and honors Reduce Motion; no user GIF or video is included.
 private struct DemoGIFArtwork:View{
+    @Environment(\.pixelChatPassive) private var passive
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var visible=false
@@ -99,59 +100,65 @@ private struct DemoGIFArtwork:View{
     let index:Int
     private var paused:Bool{reduceMotion || !visible || scenePhase != .active || lowPower}
     var body:some View{
+        if passive{frameArt(phase:0)}
+        else{loop}
+    }
+    private var loop:some View{
         TimelineView(.animation(minimumInterval:1.0/18,paused:paused)){timeline in
-            let phase=reduceMotion ? 0.0:timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:2.8)/2.8
-            Canvas{g,b in
-                let dark=Color(red:0.08,green:0.10,blue:0.16)
-                let palettes:[[Color]]=[
-                    [Color(red:0.45,green:0.21,blue:0.74),Color(red:0.30,green:0.80,blue:0.92)],
-                    [Color(red:0.98,green:0.60,blue:0.25),Color(red:0.95,green:0.31,blue:0.43)],
-                    [Color(red:0.26,green:0.69,blue:0.55),Color(red:0.78,green:0.93,blue:0.38)]
-                ]
-                let colors=palettes[index%palettes.count]
-                let background=index%3==2 ? Color(red:0.94,green:0.93,blue:0.86):dark
-                g.fill(Path(CGRect(origin:.zero,size:b)),with:.color(background))
-                let t=phase*Double.pi*2
-                let unit=min(b.width,b.height)
-                switch index%3{
-                case 0:
-                    // Three softly orbiting orbs.
-                    for i in 0..<3{
-                        let angle=t+Double(i)*Double.pi*2/3
-                        let radius=unit*(0.14+CGFloat(i)*0.025)
-                        let x=b.width/2+CGFloat(cos(angle))*b.width*0.22-radius/2
-                        let y=b.height/2+CGFloat(sin(angle))*b.height*0.24-radius/2
-                        g.fill(Path(ellipseIn:CGRect(x:x,y:y,width:radius,height:radius)),with:.color(colors[i%2]))
-                    }
-                    g.stroke(Path(ellipseIn:CGRect(x:b.width*0.27,y:b.height*0.23,width:b.width*0.46,height:b.height*0.54)),with:.color(.white.opacity(0.12)),lineWidth:1)
-                case 1:
-                    // Repeating synth-like abstract bands.
-                    for row in 0..<5{
-                        var path=Path()
-                        for step in 0...30{
-                            let x=CGFloat(step)*b.width/30
-                            let y=b.height*(0.24+CGFloat(row)*0.13)+CGFloat(sin(Double(step)/4+t+Double(row)*0.72))*unit*0.09
-                            if step==0{path.move(to:CGPoint(x:x,y:y))}else{path.addLine(to:CGPoint(x:x,y:y))}
-                        }
-                        g.stroke(path,with:.color(colors[row%2].opacity(0.7)),style:StrokeStyle(lineWidth:unit*0.035,lineCap:.round))
-                    }
-                default:
-                    // Friendly original geometric character with a bouncing star.
-                    let radius=unit*0.36
-                    let lift=CGFloat(sin(t))*unit*0.055
-                    let x=b.width/2-radius/2,y=b.height*0.48-radius/2+lift
-                    g.fill(Path(roundedRect:CGRect(x:x,y:y,width:radius,height:radius),cornerRadius:radius*0.26),with:.color(colors[1]))
-                    for dx in [0.28,0.65]{g.fill(Path(ellipseIn:CGRect(x:x+radius*dx,y:y+radius*0.37,width:radius*0.11,height:radius*0.13)),with:.color(dark))}
-                    var smile=Path();smile.move(to:CGPoint(x:x+radius*0.34,y:y+radius*0.65));smile.addQuadCurve(to:CGPoint(x:x+radius*0.66,y:y+radius*0.65),control:CGPoint(x:x+radius*0.5,y:y+radius*0.82))
-                    g.stroke(smile,with:.color(dark),style:StrokeStyle(lineWidth:max(1,radius*0.035),lineCap:.round))
-                    let spark=Path(ellipseIn:CGRect(x:b.width*0.73,y:b.height*0.2-lift,width:unit*0.10,height:unit*0.10))
-                    g.fill(spark,with:.color(colors[0]))
-                }
-            }
+            frameArt(phase:reduceMotion ? 0.0:timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:2.8)/2.8)
         }.accessibilityHidden(true)
             .onAppear{visible=true;lowPower=ProcessInfo.processInfo.isLowPowerModeEnabled}
             .onDisappear{visible=false}
             .onReceive(NotificationCenter.default.publisher(for:.NSProcessInfoPowerStateDidChange)){_ in lowPower=ProcessInfo.processInfo.isLowPowerModeEnabled}
+    }
+    private func frameArt(phase:Double)->some View{
+        Canvas{g,b in
+            let dark=Color(red:0.08,green:0.10,blue:0.16)
+            let palettes:[[Color]]=[
+                [Color(red:0.45,green:0.21,blue:0.74),Color(red:0.30,green:0.80,blue:0.92)],
+                [Color(red:0.98,green:0.60,blue:0.25),Color(red:0.95,green:0.31,blue:0.43)],
+                [Color(red:0.26,green:0.69,blue:0.55),Color(red:0.78,green:0.93,blue:0.38)]
+            ]
+            let colors=palettes[index%palettes.count]
+            let background=index%3==2 ? Color(red:0.94,green:0.93,blue:0.86):dark
+            g.fill(Path(CGRect(origin:.zero,size:b)),with:.color(background))
+            let t=phase*Double.pi*2
+            let unit=min(b.width,b.height)
+            switch index%3{
+            case 0:
+                // Three softly orbiting orbs.
+                for i in 0..<3{
+                    let angle=t+Double(i)*Double.pi*2/3
+                    let radius=unit*(0.14+CGFloat(i)*0.025)
+                    let x=b.width/2+CGFloat(cos(angle))*b.width*0.22-radius/2
+                    let y=b.height/2+CGFloat(sin(angle))*b.height*0.24-radius/2
+                    g.fill(Path(ellipseIn:CGRect(x:x,y:y,width:radius,height:radius)),with:.color(colors[i%2]))
+                }
+                g.stroke(Path(ellipseIn:CGRect(x:b.width*0.27,y:b.height*0.23,width:b.width*0.46,height:b.height*0.54)),with:.color(.white.opacity(0.12)),lineWidth:1)
+            case 1:
+                // Repeating synth-like abstract bands.
+                for row in 0..<5{
+                    var path=Path()
+                    for step in 0...30{
+                        let x=CGFloat(step)*b.width/30
+                        let y=b.height*(0.24+CGFloat(row)*0.13)+CGFloat(sin(Double(step)/4+t+Double(row)*0.72))*unit*0.09
+                        if step==0{path.move(to:CGPoint(x:x,y:y))}else{path.addLine(to:CGPoint(x:x,y:y))}
+                    }
+                    g.stroke(path,with:.color(colors[row%2].opacity(0.7)),style:StrokeStyle(lineWidth:unit*0.035,lineCap:.round))
+                }
+            default:
+                // Friendly original geometric character with a bouncing star.
+                let radius=unit*0.36
+                let lift=CGFloat(sin(t))*unit*0.055
+                let x=b.width/2-radius/2,y=b.height*0.48-radius/2+lift
+                g.fill(Path(roundedRect:CGRect(x:x,y:y,width:radius,height:radius),cornerRadius:radius*0.26),with:.color(colors[1]))
+                for dx in [0.28,0.65]{g.fill(Path(ellipseIn:CGRect(x:x+radius*dx,y:y+radius*0.37,width:radius*0.11,height:radius*0.13)),with:.color(dark))}
+                var smile=Path();smile.move(to:CGPoint(x:x+radius*0.34,y:y+radius*0.65));smile.addQuadCurve(to:CGPoint(x:x+radius*0.66,y:y+radius*0.65),control:CGPoint(x:x+radius*0.5,y:y+radius*0.82))
+                g.stroke(smile,with:.color(dark),style:StrokeStyle(lineWidth:max(1,radius*0.035),lineCap:.round))
+                let spark=Path(ellipseIn:CGRect(x:b.width*0.73,y:b.height*0.2-lift,width:unit*0.10,height:unit*0.10))
+                g.fill(spark,with:.color(colors[0]))
+            }
+        }
     }
 }
 /// Normal chat photo/video footprint, measured once and reused by the

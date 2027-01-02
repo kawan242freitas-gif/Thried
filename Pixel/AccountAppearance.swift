@@ -264,8 +264,9 @@ struct AccountChatThemeView:View{
     @AppStorage("pixel.theme.photo") private var imageData=Data()
     @AppStorage("pixel.theme.brightness") private var brightness=0.15
     @AppStorage("pixel.theme.pattern") private var pattern=false
+    @AppStorage("pixel.theme.parallax") private var parallax=true
     @State private var preview:Int?
-    var body:some View{AccountPage("Tema da conversa",keepTab:true,right:{PixelMorphMenuPlaceholder()}){HStack(spacing:35){NavigationLink{AccountBubblePalette(selection:$bubble)}label:{VStack{AccountGlyph(icon:.chat,color:appearanceColor(bubble),size:35).frame(width:57,height:46).pixelGlass(Capsule());Text("Balão de conversa").font(.system(size:12))}}.buttonStyle(.plain);NavigationLink{AccountWallpaperView()}label:{VStack{PixelWallpaper(choice:wallpaper,imageData:imageData).frame(width:24,height:29).clipShape(RoundedRectangle(cornerRadius:4)).frame(width:57,height:46).pixelGlass(Capsule());Text("Papel de parede").font(.system(size:12))}}.buttonStyle(.plain)}.frame(maxWidth:.infinity).padding(.vertical,20);ForEach([("Em destaque",[0,1,2,3,4]),("Natureza",[5,6,8,0]),("Urbano",[7]),("Live",PixelLiveWallpaperCatalog.ids),("Mínimo",[20,21,22,23]),("Doodle",[30,31,32,33]),("Edições especiais",pixelSpecialWallpaperIDs)],id:\.0){title,items in VStack(spacing:0){AccountSectionLabel(title:title);AccountCard{ScrollView(.horizontal){HStack(spacing:12){ForEach(items,id:\.self){i in Button{preview=i}label:{ThemeTile(choice:i,bubble:i==0 ? bubble:bubblePalette[i%bubblePalette.count],selected:wallpaper==i,showBubble:true)}.buttonStyle(.plain)}}.padding(16)}.scrollIndicators(.hidden)}}.padding(.top,26)}}.pixelAccountResetMenu(expanded:$morphMenu){PixelMorphMenuRow(title:"Redefinir tema"){morphMenu=false;wallpaper=0;bubble=0x783c27;imageData=Data();brightness=0.15;pattern=false}}.sheet(isPresented:Binding(get:{preview != nil},set:{if !$0{preview=nil}})){if let preview{ThemePreview(initial:preview,chooseBubble:true){w,b,br,p in wallpaper=w;bubble=b;brightness=br;pattern=p;if w != -1{imageData=Data()}}}}}
+    var body:some View{AccountPage("Tema da conversa",keepTab:true,right:{PixelMorphMenuPlaceholder()}){HStack(spacing:35){NavigationLink{AccountBubblePalette(selection:$bubble)}label:{VStack{AccountGlyph(icon:.chat,color:appearanceColor(bubble),size:35).frame(width:57,height:46).pixelGlass(Capsule());Text("Balão de conversa").font(.system(size:12))}}.buttonStyle(.plain);NavigationLink{AccountWallpaperView()}label:{VStack{PixelWallpaper(choice:wallpaper,imageData:imageData).frame(width:24,height:29).clipShape(RoundedRectangle(cornerRadius:4)).frame(width:57,height:46).pixelGlass(Capsule());Text("Papel de parede").font(.system(size:12))}}.buttonStyle(.plain)}.frame(maxWidth:.infinity).padding(.vertical,20);ForEach([("Em destaque",[0,1,2,3,4]),("Natureza",[5,6,8,0]),("Urbano",[7]),("Live",PixelLiveWallpaperCatalog.ids),("Mínimo",[20,21,22,23]),("Doodle",[30,31,32,33]),("Edições especiais",pixelSpecialWallpaperIDs)],id:\.0){title,items in VStack(spacing:0){AccountSectionLabel(title:title);AccountCard{ScrollView(.horizontal){HStack(spacing:12){ForEach(items,id:\.self){i in Button{preview=i}label:{ThemeTile(choice:i,bubble:i==0 ? bubble:bubblePalette[i%bubblePalette.count],selected:wallpaper==i,showBubble:true)}.buttonStyle(.plain)}}.padding(16)}.scrollIndicators(.hidden)}}.padding(.top,26)}}.pixelAccountResetMenu(expanded:$morphMenu){PixelMorphMenuRow(title:"Redefinir tema"){morphMenu=false;wallpaper=0;bubble=0x783c27;imageData=Data();brightness=0.15;pattern=false;parallax=true}}.sheet(isPresented:Binding(get:{preview != nil},set:{if !$0{preview=nil}})){if let preview{ThemePreview(initial:preview,chooseBubble:true){w,b,br,p,motion in wallpaper=w;bubble=b;brightness=br;pattern=p;parallax=motion;if w != -1{imageData=Data()}}}}}
 }
 struct ThemeTile:View{
     var choice:Int;var bubble:Int;var selected:Bool;var showBubble:Bool
@@ -289,6 +290,7 @@ struct AccountWallpaperView:View{
     @AppStorage("pixel.theme.photo") private var imageData=Data()
     @AppStorage("pixel.theme.brightness") private var brightness=0.15
     @AppStorage("pixel.theme.pattern") private var pattern=false
+    @AppStorage("pixel.theme.parallax") private var parallax=true
     @State private var picked=false
     @State private var draftImage=Data()
     @State private var preview:Int?
@@ -296,15 +298,16 @@ struct AccountWallpaperView:View{
         HStack(spacing:55){Button{picked=true}label:{VStack{Image(systemName:"photo.on.rectangle").font(.system(size:26)).foregroundStyle(pixelGreen).frame(width:57,height:46).pixelGlass(Capsule());Text("Fotos").font(.system(size:13))}}.buttonStyle(.plain);NavigationLink{SolidWallpaperView()}label:{VStack{Circle().fill(LinearGradient(colors:[.cyan,.blue],startPoint:.topTrailing,endPoint:.bottomLeading)).frame(width:28,height:28).frame(width:57,height:46).pixelGlass(Capsule());Text("Cor").font(.system(size:13))}}.buttonStyle(.plain)}.frame(maxWidth:.infinity).padding(.vertical,20)
         AccountSectionLabel(title:"Em destaque").padding(.top,20);AccountCard{LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:3),spacing:12){ForEach(0..<6){i in Button{preview=i}label:{ThemeTile(choice:i,bubble:bubble,selected:wallpaper==i,showBubble:false)}.buttonStyle(.plain)}}.padding(16)}
         ForEach([("Live",PixelLiveWallpaperCatalog.ids),("Natureza",[5,0,6,8]),("Urbano",[7]),("Vibrante",[4,8,3]),("Degradê",[4,5,1])],id:\.0){title,items in VStack(spacing:0){AccountSectionLabel(title:title);AccountCard{ScrollView(.horizontal){HStack(spacing:12){ForEach(items,id:\.self){i in Button{preview=i}label:{ThemeTile(choice:i,bubble:bubble,selected:wallpaper==i,showBubble:false)}.buttonStyle(.plain)}}.padding(16)}.scrollIndicators(.hidden)}}.padding(.top,26)}
-    }.pixelAccountResetMenu(expanded:$morphMenu,multiline:true){PixelMorphMenuRow(title:"Redefinir papel de parede"){morphMenu=false;wallpaper=0;imageData=Data();pattern=false;brightness=0.15}}.sheet(isPresented:$picked){GroupPhotoLibrary(title:"Fotos",preserveAspect:true){data in draftImage=data;picked=false;DispatchQueue.main.asyncAfter(deadline:.now()+0.4){preview = -1}}}.sheet(isPresented:Binding(get:{preview != nil},set:{if !$0{preview=nil}})){if let preview{ThemePreview(initial:preview,chooseBubble:false,photo:draftImage,onPhotoCommit:{draftImage=$0}){w,b,br,p in wallpaper=w;bubble=b;brightness=br;pattern=p;imageData=w == -1 ? draftImage:Data()}}}}
+    }.pixelAccountResetMenu(expanded:$morphMenu,multiline:true){PixelMorphMenuRow(title:"Redefinir papel de parede"){morphMenu=false;wallpaper=0;imageData=Data();pattern=false;brightness=0.15;parallax=true}}.sheet(isPresented:$picked){GroupPhotoLibrary(title:"Fotos",preserveAspect:true){data in draftImage=data;picked=false;DispatchQueue.main.asyncAfter(deadline:.now()+0.4){preview = -1}}}.sheet(isPresented:Binding(get:{preview != nil},set:{if !$0{preview=nil}})){if let preview{ThemePreview(initial:preview,chooseBubble:false,photo:draftImage,onPhotoCommit:{draftImage=$0}){w,b,br,p,motion in wallpaper=w;bubble=b;brightness=br;pattern=p;parallax=motion;imageData=w == -1 ? draftImage:Data()}}}}
 }
 struct SolidWallpaperView:View{
     @AppStorage("pixel.theme.wallpaper") private var wallpaper=0
     @AppStorage("pixel.theme.bubble") private var bubble=0x783c27
     @AppStorage("pixel.theme.brightness") private var brightness=0.15
     @AppStorage("pixel.theme.pattern") private var pattern=false
+    @AppStorage("pixel.theme.parallax") private var parallax=true
     @State private var preview:Int?
-    var body:some View{AccountPage("Cor sólida",right:{EmptyView()}){LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:3),spacing:12){ForEach(wallpaperPalette.indices,id:\.self){i in Button{preview=100+i}label:{RoundedRectangle(cornerRadius:16).fill(appearanceColor(wallpaperPalette[i])).aspectRatio(0.56,contentMode:.fit)}.buttonStyle(.plain)}}.padding(20)}.sheet(isPresented:Binding(get:{preview != nil},set:{if !$0{preview=nil}})){if let preview{ThemePreview(initial:preview,chooseBubble:false){w,b,br,p in wallpaper=w;bubble=b;brightness=br;pattern=p}}}}
+    var body:some View{AccountPage("Cor sólida",right:{EmptyView()}){LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:3),spacing:12){ForEach(wallpaperPalette.indices,id:\.self){i in Button{preview=100+i}label:{RoundedRectangle(cornerRadius:16).fill(appearanceColor(wallpaperPalette[i])).aspectRatio(0.56,contentMode:.fit)}.buttonStyle(.plain)}}.padding(20)}.sheet(isPresented:Binding(get:{preview != nil},set:{if !$0{preview=nil}})){if let preview{ThemePreview(initial:preview,chooseBubble:false){w,b,br,p,motion in wallpaper=w;bubble=b;brightness=br;pattern=p;parallax=motion}}}}
 }
 struct ThemePreview:View{
     @Environment(\.pixelAccent) private var pixelGreen
@@ -316,12 +319,15 @@ struct ThemePreview:View{
     var startingBubble:Int?=nil
     var startingBrightness:Double?=nil
     var startingPattern:Bool?=nil
+    var startingParallax:Bool?=nil
     var scopeNote:String?=nil
     var onPhotoCommit:((Data)->Void)?=nil
-    var onSave:(Int,Int,Double,Bool)->Void
+    var onSave:(Int,Int,Double,Bool,Bool)->Void
     @AppStorage("pixel.theme.bubble") private var storedBubble=0x783c27
     @AppStorage("pixel.theme.brightness") private var storedBrightness=0.15
     @AppStorage("pixel.theme.pattern") private var storedPattern=false
+    @AppStorage("pixel.theme.parallax") private var storedParallax=true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("pixel.theme.received") private var themeReceived = -1
     @AppStorage("pixel.theme.radius") private var themeRadius = 20.0
     @AppStorage("pixel.theme.fontSize") private var themeFontSize = 17.0
@@ -330,6 +336,7 @@ struct ThemePreview:View{
     @State private var color=0x783c27
     @State private var brightness=0.15
     @State private var pattern=false
+    @State private var parallax=true
     @State private var colorPicker=false
     @State private var shade=false
     @State private var previewTime=Date()
@@ -339,6 +346,12 @@ struct ThemePreview:View{
     @State private var cropError=false
     @State private var initialized=false
     private var photoMode:Bool{initial == -1 && !photo.isEmpty}
+    // Photos and original static image assets can tilt. Solid colors and
+    // cinematic Live wallpapers use no tilt effect, and keep their own playback.
+    private var supportsParallax:Bool{
+        photoMode || (0..<9).contains(choice) || (20..<24).contains(choice) ||
+            (30..<34).contains(choice) || pixelSpecialWallpaperIDs.contains(choice)
+    }
     var body:some View{
         VStack(spacing:0){
             previewHeader
@@ -371,6 +384,7 @@ struct ThemePreview:View{
             color=startingBubble ?? (chooseBubble && initial != 0 ? bubblePalette[max(0,initial)%bubblePalette.count]:storedBubble)
             brightness=startingBrightness ?? storedBrightness
             pattern=photoMode ? false:(startingPattern ?? storedPattern)
+            parallax=startingParallax ?? storedParallax
             if photoMode{sourcePhoto=UIImage(data:photo);shade=true}
         }
         .pixelBottomSheet(isPresented:$colorPicker){
@@ -400,8 +414,40 @@ struct ThemePreview:View{
                     previewBubble(scopeNote ?? "Essa ação substituirá o tema padrão das conversas. Os temas são exibidos somente para você.",mine:true)
                 }.allowsHitTesting(false)
                 Spacer(minLength:0)
-                previewControls
+                // The center switch stays just above the bottom action row,
+                // even while the independently aligned brightness slider expands.
+                ZStack(alignment:.bottom){
+                    previewControls
+                    if supportsParallax{
+                        VStack(spacing:0){
+                            parallaxControl.padding(.horizontal,54)
+                            Color.clear.frame(height:60).allowsHitTesting(false)
+                        }
+                    }
+                }
             }.padding(.horizontal,16).padding(.top,36).padding(.bottom,photoMode ? 0:34)
+        }
+    }
+    private var parallaxControl:some View{
+        VStack(spacing:4){
+            Toggle(isOn:$parallax){
+                Label("Paralaxe",systemImage:"square.on.square")
+                    .font(.system(size:16,weight:.semibold)).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .toggleStyle(.switch).tint(pixelGreen)
+            .padding(.horizontal,12).frame(maxWidth:211,minHeight:46)
+            .background(.black.opacity(0.44),in:Capsule())
+            .background(.ultraThinMaterial,in:Capsule())
+            .overlay{Capsule().strokeBorder(.white.opacity(0.24),lineWidth:0.7)}
+            .environment(\.colorScheme,.dark)
+            .accessibilityHint("Ative para movimentar apenas o fundo ao inclinar o iPhone")
+            if reduceMotion{
+                Text("Reduzir Movimento está ativado")
+                    .font(.caption2).foregroundStyle(.white)
+                    .padding(.horizontal,10).padding(.vertical,4)
+                    .background(.black.opacity(0.65),in:Capsule())
+            }
         }
     }
     private var previewControls:some View{
@@ -437,7 +483,7 @@ struct ThemePreview:View{
             }
             onPhotoCommit(cropped)
         }
-        onSave(choice,color,brightness,pattern);dismiss()
+        onSave(choice,color,brightness,pattern,parallax);dismiss()
     }
     private func previewBubble(_ text:String,mine:Bool)->some View{
         PixelThemePreviewBubble(text:text,mine:mine,fill:mine ? appearanceColor(color):themeReceived >= 0 ? appearanceColor(themeReceived):receivedColor,
@@ -448,10 +494,10 @@ struct ThemePreview:View{
 
     @ViewBuilder private var previewWallpaper:some View{
         if photoMode,let image=sourcePhoto{
-            PixelPhotoWallpaperSurface(image:image,brightness:brightness,transform:$crop,viewport:$photoViewport)
+            PixelPhotoWallpaperSurface(image:image,brightness:brightness,parallax:parallax,transform:$crop,viewport:$photoViewport)
                 .ignoresSafeArea(.container,edges:.bottom)
         }else{
-            PixelWallpaper(choice:choice,imageData:photo,brightness:brightness,pattern:pattern,parallax:true,animateLive:true)
+            PixelWallpaper(choice:choice,imageData:photo,brightness:brightness,pattern:pattern,parallax:parallax,animateLive:true)
                 .ignoresSafeArea(.container,edges:.bottom)
                 .allowsHitTesting(false)
         }

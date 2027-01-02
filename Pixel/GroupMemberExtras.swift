@@ -162,16 +162,25 @@ struct GroupMemberActionSheet: View {
     private var member: Conversation? { model.chat(memberID) }
     private var prefs: DemoGroupPreferences { model.chat(groupID)?.groupPreferences ?? DemoGroupPreferences() }
     private var isAdmin: Bool { prefs.adminIDs?.contains(memberID) == true }
+    private var sheetHeight:CGFloat{member?.localVisibleRecado?.isActive(at:Date())==true ? 620:545}
 
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                HStack {
-                    Spacer()
-                    PixelRoundButton(icon: "xmark", label: "Fechar") { dismiss() }
-                }.padding(.bottom, -8)
                 if let member {
-                    Avatar(initials: member.initials, color: member.color, size: 98)
+                    ZStack(alignment:.topTrailing){
+                        VStack(spacing:0){
+                            if let recado=member.localVisibleRecado{
+                                PixelDeadlineView(deadline:recado.expiresAt){now in
+                                    if recado.isActive(at:now){
+                                        PixelProfileRecadoBadge(recado:recado)
+                                    }else{Color.clear.frame(height:44)}
+                                }
+                            }else{Color.clear.frame(height:44)}
+                            PixelContactStatusAvatar(chat:member,size:98)
+                        }.frame(maxWidth:.infinity).padding(.horizontal,48)
+                        PixelRoundButton(icon:"xmark",label:"Fechar"){dismiss()}
+                    }
                     VStack(spacing: 4) {
                         Text(member.title).font(.title2.bold()).multilineTextAlignment(.center)
                         if let phone = member.phone, !phone.isEmpty {
@@ -198,13 +207,14 @@ struct GroupMemberActionSheet: View {
                             .buttonStyle(.plain)
                     }
                 } else {
+                    HStack{Spacer();PixelRoundButton(icon:"xmark",label:"Fechar"){dismiss()}}
                     ContentUnavailableView("Contato indisponível", systemImage: "person.crop.circle.badge.questionmark")
                 }
             }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .background(accountSheetBackground)
-        .presentationDetents([.height(545), .large]).pixelBottomSheetLayout([.height(545), .large], grabber: false)
+        .presentationDetents([.height(sheetHeight), .large]).pixelBottomSheetLayout([.height(sheetHeight), .large], grabber: false)
         .presentationCornerRadius(38)
         .presentationDragIndicator(.hidden)
         .confirmationDialog("Remover \(member?.title ?? "membro") do grupo?", isPresented: $confirmation, titleVisibility: .visible) {
@@ -271,6 +281,7 @@ struct GroupMemberTagSheet: View {
     @AppStorage("pixel.theme.pattern") private var pattern = false
     @State private var tag = ""
     @State private var confirmDelete = false
+    @State private var loadedTag=false
     @FocusState private var focused: Bool
 
     private var savedTag: String { model.chat(id)?.groupPreferences?.memberTag ?? "" }
@@ -301,6 +312,9 @@ struct GroupMemberTagSheet: View {
                         .padding(.horizontal, 18)
                         .frame(minHeight: 52)
                         .background(accountSheetCard, in: Capsule())
+                        .contentShape(Capsule())
+                        .submitLabel(.done)
+                        .onSubmit{if !cleanTag.isEmpty{save(cleanTag)}}
                         .onChange(of: tag) { _, value in
                             if value.count > 30 { tag = String(value.prefix(30)) }
                         }
@@ -322,7 +336,13 @@ struct GroupMemberTagSheet: View {
         }
         .background(accountSheetBackground)
         .presentationDetents([.large]).presentationCornerRadius(38).presentationDragIndicator(.hidden)
-        .onAppear { tag = savedTag }
+        .modifier(PixelTextEditorFocusScope())
+        .task{
+            if !loadedTag{tag=savedTag;loadedTag=true}
+            do{try await Task.sleep(for:.milliseconds(340))}catch{return}
+            guard !Task.isCancelled,!confirmDelete else{return}
+            focused=true
+        }
         .confirmationDialog("Apagar a tag de membro?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Apagar", role: .destructive) { save("") }
             Button("Cancelar", role: .cancel) {}

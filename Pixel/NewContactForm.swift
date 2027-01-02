@@ -1,6 +1,11 @@
 import SwiftUI
 import Foundation
 
+private struct PixelContactCloseAnchor:PreferenceKey{
+    static var defaultValue:Anchor<CGRect>?=nil
+    static func reduce(value:inout Anchor<CGRect>?,nextValue:()->Anchor<CGRect>?){value=nextValue() ?? value}
+}
+
 /// Local contact editor used by New Conversation and group-member pickers.
 /// QR capture is explicit; device-contact saving is opt-in and on-device only.
 struct NewContactForm:View {
@@ -36,6 +41,7 @@ struct NewContactForm:View {
     @State private var saveError=false
     @State private var showQR=false
     @State private var discard=false
+    @ScaledMetric(relativeTo:.body) private var discardMenuHeight:CGFloat=132
 
     init(existingID:UUID?=nil,initialName:String="",initialPhone:String?=nil,initialUsername:String?=nil,sharedCardMode:Bool=false,onSave:@escaping(UUID)->Void={_ in}) {
         self.existingID=existingID
@@ -89,15 +95,22 @@ struct NewContactForm:View {
 
     var body:some View {
         VStack(spacing:0) {
-            AccountHeader(title:sharedCardMode && existingID != nil ? "Editar contato":"Novo contato",left:.close,leftLabel:"Fechar",action:{
-                if saving || deviceResult != nil{return};if dirty{discard=true}else{dismiss()}
-            }){
+            AccountHeaderLayout{
+                // Reserve the exact native close-control size. The persistent
+                // glass button is rendered at this measured anchor.
+                Color.clear.frame(width:44,height:44)
+                    .anchorPreference(key:PixelContactCloseAnchor.self,value:.bounds){$0}
+                    .accessibilityHidden(true)
+                Text(sharedCardMode && existingID != nil ? "Editar contato":"Novo contato")
+                    .font(.headline).lineLimit(2).minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                 Button(action:save){
                     AccountGlyph(icon:.check,color:canSave ? .black:Color(white:0.68),size:25)
                         .frame(width:44,height:44)
                         .background(canSave ? pixelGreen:pixelSurface(0.24),in:Circle())
                 }.buttonStyle(.plain).disabled(!canSave).accessibilityLabel("Salvar novo contato")
-            }.padding(.top,15)
+            }.padding(.horizontal,16).padding(.top,15)
+                .background(PixelNativeBackGestureBridge().frame(width:0,height:0))
             ScrollView {
                 VStack(alignment:.leading,spacing:32){
                     VStack(spacing:0){
@@ -126,7 +139,50 @@ struct NewContactForm:View {
                     }
                 }.padding(.horizontal,16).padding(.top,13).padding(.bottom,30)
             }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively)
-        }.background(accountSheetBackground.ignoresSafeArea())
+        }
+            .overlayPreferenceValue(PixelContactCloseAnchor.self){anchor in
+                GeometryReader{proxy in
+                    if let anchor{
+                        let rect=proxy[anchor]
+                        let width=min(250,max(44,proxy.size.width-rect.minX-16))
+                        ZStack(alignment:.topLeading){
+                            if discard{
+                                Color.black.opacity(0.001).ignoresSafeArea()
+                                    .contentShape(Rectangle())
+                                    .onTapGesture{discard=false}
+                                    .accessibilityHidden(true)
+                            }
+                            PixelGlassMorphMenu(expanded:$discard,menuWidth:width,menuHeight:discardMenuHeight,
+                                anchor:.topLeading,glyph:25,label:"Fechar",triggerIcon:"xmark",onTrigger:{
+                                    if saving || deviceResult != nil{return}
+                                    if dirty{discard=true}else{dismiss()}
+                                }){
+                                VStack(alignment:.center,spacing:14){
+                                    Text("Descartar mudanças?").font(.body)
+                                        .multilineTextAlignment(.center)
+                                        .accessibilityAddTraits(.isHeader)
+                                    Button{
+                                        discard=false
+                                        dismiss()
+                                    }label:{
+                                        Text("Descartar mudanças")
+                                            .font(.body.weight(.semibold))
+                                            .foregroundStyle(pixelAdaptiveColor(dark:0xFF7B7D,light:0xC51E2D))
+                                            .lineLimit(2).multilineTextAlignment(.center)
+                                            .padding(.horizontal,10).padding(.vertical,8)
+                                            .frame(maxWidth:.infinity,minHeight:46)
+                                            .background(pixelInk.opacity(0.15),in:Capsule())
+                                    }.buttonStyle(.plain)
+                                }.padding(16)
+                                    .accessibilityAction(.escape){discard=false}
+                            }
+                            .frame(width:rect.width,height:rect.height,alignment:.topLeading)
+                            .position(x:rect.midX,y:rect.midY)
+                        }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+                    }
+                }
+            }
+            .background(accountSheetBackground.ignoresSafeArea())
             .presentationDetents([.large])
             .presentationDragIndicator(.hidden)
             .presentationCornerRadius(38)
@@ -143,10 +199,6 @@ struct NewContactForm:View {
             .onAppear(perform:loadDraft)
             .onChange(of:month){_,_ in if day>dayCount {day=dayCount} }
             .onChange(of:year){_,_ in if day>dayCount {day=dayCount} }
-            .confirmationDialog("Descartar mudanças?",isPresented:$discard,titleVisibility:.visible){
-                Button("Descartar mudanças",role:.destructive){dismiss()}
-                Button("Continuar editando",role:.cancel){}
-            }
             .alert("Contatos do dispositivo",isPresented:Binding(get:{deviceResult != nil},set:{if !$0{deviceResult=nil}})){
                 Button("OK"){deviceResult=nil;commitLocal()}
             }message:{Text((deviceResult?.message ?? "")+" O contato também será salvo localmente no Pixel.")}

@@ -219,7 +219,22 @@ struct ChatView:View {
     var authorized=false
     var initialMessageID:UUID?=nil
     var body:some View {
-        PixelLockGate(required:model.chat(id)?.locked==true,authorized:authorized){ChatContentView(id:id,initialMessageID:initialMessageID)}
+        PixelLockGate(required:model.chat(id)?.locked==true,authorized:authorized){
+            ChatSession(id:id,initialMessageID:initialMessageID)
+        }
+    }
+}
+
+// Only an authorized open session queries Photos or loads the sticker index.
+private struct ChatSession:View{
+    let id:UUID
+    let initialMessageID:UUID?
+    @StateObject private var attachmentLibrary=StatusPhotoLibrary()
+    @StateObject private var stickerLibrary=PixelStickerLibrary()
+    var body:some View{
+        ChatContentView(id:id,initialMessageID:initialMessageID)
+            .environmentObject(attachmentLibrary)
+            .environmentObject(stickerLibrary)
     }
 }
 private struct ChatFooterHeightKey:PreferenceKey {
@@ -339,7 +354,38 @@ struct PixelStickerHandoffGeometry {
         }
     }
 }
-private struct ChatContentView: View {
+/// Retain the original array storage when there are no pending deletions.
+/// A LazyVStack can ask for IDs without copying every message into a tuple array.
+struct PixelChatHistory:RandomAccessCollection{
+    let messages:[Message]
+    let unreadIndex:Int?
+    let unreadQuantity:Int
+    var unreadAnchor:UUID?{unreadIndex.map{messages[$0].id}}
+
+    init(_ source:[Message],excluding hidden:Set<UUID>,boundary:PixelUnreadBoundary?=nil,captured:Bool=false){
+        messages=hidden.isEmpty ? source:source.filter{!hidden.contains($0.id)}
+        guard let boundary else{unreadIndex=nil;unreadQuantity=0;return}
+        // A live boundary was just derived from these messages. A captured
+        // session boundary must also account for deletions since opening.
+        let anchor:UUID?
+        if captured || !hidden.isEmpty{
+            let visibleIDs=Set(messages.lazy.map(\.id))
+            anchor=boundary.firstVisible(in:visibleIDs)
+            unreadQuantity=boundary.countRemaining(in:visibleIDs)
+        }else{
+            anchor=boundary.incomingIDs.first
+            unreadQuantity=boundary.count
+        }
+        if let anchor{unreadIndex=messages.lastIndex{$0.id==anchor}}else{unreadIndex=nil}
+    }
+    var startIndex:Int{messages.startIndex}
+    var endIndex:Int{messages.endIndex}
+    subscript(index:Int)->(index:Int,element:Message){(index,messages[index])}
+}
+
+struct ChatContentView: View {
+    // The menu mounts this same surface, without the navigation/session host.
+    private var isPeek:Bool{peek != nil}
     @Environment(\.pixelAccent) private var pixelGreen
     
     @EnvironmentObject private var model: PixelStore
@@ -348,13 +394,15 @@ private struct ChatContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let id: UUID
     var initialMessageID:UUID?=nil
+    var peek:PixelChatPeekGeometry?=nil
     @AppStorage("pixel.theme.bubble") private var globalBubbleColor = 0x783c27
     @AppStorage("pixel.theme.wallpaper") private var globalWallpaperChoice = 0
     @AppStorage("pixel.theme.photo") private var globalWallpaperPhoto = Data()
     @AppStorage("pixel.theme.brightness") private var globalWallpaperBrightness = 0.15
     @AppStorage("pixel.theme.pattern") private var globalWallpaperPattern = false
+    @AppStorage("pixel.theme.parallax") private var globalWallpaperParallax = true
     @AppStorage("pixel.demo.avatar") private var avatarIndex = 0
-    @AppStorage("pixel.profile.mood.emoji") private var moodEmoji = "😁"
+    @AppStorage("pixel.profile.mood.emoji") private var moodEmoji = ""
     @AppStorage("pixel.profile.mood.expiry") private var moodExpiry: Double = 0
     @ScaledMetric(relativeTo: .body) private var scaledMessageFont:CGFloat = 17
     @AppStorage("pixel.theme.received") private var themeReceived = -1
@@ -374,7 +422,7 @@ private struct ChatContentView: View {
     @StateObject private var groupNavigationTabScope=PixelGroupNavigationTabScope()
     @StateObject private var locationNavigationTabScope=PixelGroupNavigationTabScope()
     @State private var showAttach=false
-    @StateObject private var attachmentLibrary=StatusPhotoLibrary()
+    @EnvironmentObject private var attachmentLibrary:StatusPhotoLibrary
     @State private var showAttachmentGallery=false
     @State private var pendingAttachmentAsset:PHAsset?
     @State private var pendingSystemPicker=false
@@ -480,6 +528,8 @@ private struct ChatContentView: View {
     @State private var jumpDate=Date()
     @State private var jumpTarget:UUID?
     @State private var usedInitialMessage=false
+    @State private var openingUnreadBoundary:PixelUnreadBoundary?
+    @State private var unreadBoundaryOwner:UUID?
     @State private var footerHeight:CGFloat=60
     @State private var composerBarHeight:CGFloat=60
     @State private var historyOverlap:CGFloat?
@@ -493,7 +543,7 @@ private struct ChatContentView: View {
     @State private var historyFollowPending=false
     @State private var historyUserScrolling=false
     @State private var explicitScrollUntil=Date.distantPast
-    @StateObject private var stickerLibrary=PixelStickerLibrary()
+    @EnvironmentObject private var stickerLibrary:PixelStickerLibrary
     @State private var stickerMessage:Message?
     @State private var showStickerPack=false
     @State private var stickerKeyboardPhase:PixelStickerKeyboardPhase = .idle
@@ -553,6 +603,7 @@ private struct ChatContentView: View {
     private var wallpaperPhoto:Data{chat?.groupPreferences?.themeWallpaper != nil ? (chat?.groupPreferences?.themePhoto ?? Data()):globalWallpaperPhoto}
     private var wallpaperBrightness:Double{chat?.groupPreferences?.themeBrightness ?? globalWallpaperBrightness}
     private var wallpaperPattern:Bool{chat?.groupPreferences?.themePattern ?? globalWallpaperPattern}
+    private var wallpaperParallax:Bool{chat?.groupPreferences?.themeParallax ?? globalWallpaperParallax}
     private var sentColor:Color { appearanceColor(bubbleColor) }
     private var accentHex:Int { ChatColors.accent(for:bubbleColor) }
     private var accent:Color { appearanceColor(accentHex) }
@@ -565,9 +616,23 @@ private struct ChatContentView: View {
         guard let chat else{return "Conversa"}
         return chat.title.hasPrefix("Minhas notas") ? "Você":chat.title
     }
+    private var ownRecado:Bool{chat?.title.hasPrefix("Minhas notas")==true}
+    private var conversationRecado:PixelChatRecado?{
+        guard let chat,chat.isPerson,chat.blocked != true,!chat.isUnknownSender else{return nil}
+        if ownRecado{return PixelChatRecado.own(text:model.profile.bio,emoji:moodEmoji,expiry:moodExpiry)}
+        // Never manufacture a recado for any real contact.
+        return chat.contactRecado ?? (chat.id==PixelStore.incomingDemoID ? .demo:nil)
+    }
+    private func replyToRecado(_ recado:PixelChatRecado){
+        guard chat?.blocked != true,!selectionMode,!searchMode,!inlineVoice.isActive,recado.isActive(at:Date()) else{return}
+        closeAttachments(animated:false)
+        cancelStickerKeyboardHandoff()
+        showStickerPack=false
+        reply=Message(text:recado.display,mine:ownRecado,kind:"recado")
+        composerFocused=true
+    }
     private var subtitle:String {
-        if chat?.title.hasPrefix("Minhas notas")==true,
-           !model.profile.bio.isEmpty, moodExpiry==0 || moodExpiry>Date().timeIntervalSince1970 { return moodEmoji+" "+model.profile.bio }
+        if chat?.title.hasPrefix("Minhas notas")==true{return "Suas mensagens"}
         if let chat,chat.isBroadcast{return "\(model.validBroadcastRecipients(Set(chat.broadcastRecipientIDs ?? [])).count) destinatários"}
         if let chat,chat.group { return pixelGroupMemberSubtitle(chat,conversations:model.conversations) }
         if chat?.isUnknownSender == true { return "Não está nos seus contatos" }
@@ -582,6 +647,16 @@ private struct ChatContentView: View {
         }
     }
     private var motion: Animation? { reduceMotion ? nil : .snappy(duration:0.28) }
+    // Capture before markRead clears the badge. Use the same snapshot during
+    // this reading session even when the underlying history becomes read.
+    private var visibleUnreadBoundary:PixelUnreadBoundary?{
+        unreadBoundaryOwner==id ? openingUnreadBoundary:chat?.unreadBoundary
+    }
+    private func captureUnreadBoundary(){
+        guard unreadBoundaryOwner != id else{return}
+        openingUnreadBoundary=chat?.unreadBoundary
+        unreadBoundaryOwner=id
+    }
     private var validInitialHistoryTarget:UUID? {
         guard let target=initialMessageID,
               chat?.messages.contains(where:{$0.id==target})==true,
@@ -594,7 +669,12 @@ private struct ChatContentView: View {
     }
 
     var body:some View {
-        messageActionPresentations(albumPresentations(attachmentPresentations(baseChatBody)))
+        if let peek{
+            chatSurface(width:peek.viewport.width,height:peek.viewport.height,
+                        top:peek.top,bottom:peek.bottom,viewportBottom:peek.top+peek.viewport.height)
+        }else{
+            messageActionPresentations(albumPresentations(attachmentPresentations(baseChatBody)))
+        }
     }
 
     private var baseChatBody:some View {
@@ -639,7 +719,7 @@ private struct ChatContentView: View {
         .onChange(of:detail){_,open in groupNavigationTabScope.setActive(open || openedContact != nil,model:model)}
         .onChange(of:openedContact != nil){_,open in groupNavigationTabScope.setActive(open || detail,model:model)}
         .onChange(of:viewedLiveLocation != nil || viewedStaticLocation != nil){_,open in locationNavigationTabScope.setActive(open,model:model)}
-        .onAppear{groupNavigationTabScope.setActive(detail || openedContact != nil,model:model);locationNavigationTabScope.setActive(viewedLiveLocation != nil || viewedStaticLocation != nil,model:model);model.activeChatID=id;model.chatScreenVisible=true;model.markRead(id);if showAttach{attachmentLibrary.refresh()}}
+        .onAppear{if ownRecado{migrateProfileRecado(model)};groupNavigationTabScope.setActive(detail || openedContact != nil,model:model);locationNavigationTabScope.setActive(viewedLiveLocation != nil || viewedStaticLocation != nil,model:model);captureUnreadBoundary();model.activeChatID=id;model.chatScreenVisible=true;model.markRead(id);if showAttach{attachmentLibrary.refresh()}}
         .onDisappear{cancelDocumentReturn();if model.activeChatID==id{model.activeChatID=nil};model.chatScreenVisible=false;showDeleteSheet=false;outgoingFlight=nil;locationPreviewLoader.cancel();loadingLocationPreviewID=nil;cancelStickerKeyboardHandoff();inlineVoice.cancel();shakeFeedback.setVoiceBusy(shakeVoiceToken,busy:false);stopRecordingPlayback();messageMenu=nil;emojiTarget=nil;reactionDetailsTarget=nil;if !pendingDeletion.isEmpty{commitPendingDeletion()};voiceTranscriber.cancel();attachmentLibrary.stop();attachmentImport?.cancel();attachmentToken=UUID();attachmentImporting=false;cancelHistoryFollow()}
         .onChange(of:scenePhase){_,phase in if phase != .active{cancelDocumentReturn();showDeleteSheet=false;outgoingFlight=nil;if inlineVoice.isActive{inlineVoice.cancel()};stopRecordingPlayback();messageMenu=nil;emojiTarget=nil;reactionDetailsTarget=nil;if !pendingDeletion.isEmpty{commitPendingDeletion()}};if phase == .background {locationPreviewLoader.cancel();loadingLocationPreviewID=nil;inlineVoice.cancel();voiceTranscriber.cancel();attachmentLibrary.stop();attachmentImport?.cancel();attachmentToken=UUID();attachmentImporting=false};if phase == .active && showAttach{attachmentLibrary.refresh()}}
         .onChange(of:inlineVoiceAvailable){_,available in if !available{inlineVoice.cancel()}}
@@ -1023,7 +1103,7 @@ private struct ChatContentView: View {
             ? min(max(0,height-100),max(0,viewportBottom-(searchKeyboardTop ?? viewportBottom)))
             : 0
         return ScrollViewReader{reader in
-            ZStack(alignment:.top){
+            let surface=ZStack(alignment:.top){
                 messageScroll(width:width,top:top,bottom:searchMode ? historyBottomReservation(safeBottom:bottom,searchLift:searchLift):0,reader:reader)
                     .background{
                         if searchMode{
@@ -1043,7 +1123,7 @@ private struct ChatContentView: View {
                     }
                     // Search keeps its separately measured overlay; ordinary
                     // chat respects the actual bottom/keyboard safe area.
-                    .ignoresSafeArea(.container,edges:searchMode ? [.top,.bottom]:[.top])
+                    .ignoresSafeArea(.container,edges:isPeek ? []:(searchMode ? [.top,.bottom]:[.top]))
                 VStack(spacing:3) {
                     if selectionMode { forwardHeader }
                     else if searchMode { searchHeader }
@@ -1052,8 +1132,44 @@ private struct ChatContentView: View {
                         if let pinnedMessage { pinnedBanner(pinnedMessage) }
                     }
                 }.modifier(ChatHistoryTapProtected(enabled:lowerPanelsOpen))
+                    .padding(.top,peek?.top ?? 0)
+            }
+            .overlayPreferenceValue(PixelChatRecadoAvatarKey.self){anchor in
+                GeometryReader{proxy in
+                    if let anchor,let recado=conversationRecado,!selectionMode,!searchMode,
+                       !detail,pinnedMessage==nil{
+                        PixelDeadlineView(deadline:recado.expiresAt){now in
+                            if recado.isActive(at:now){
+                                PixelChatRecadoBubble(recado:recado,avatar:proxy[anchor],
+                                    viewportWidth:proxy.size.width,onTap:{replyToRecado(recado)})
+                                    .id(id)
+                            }
+                        }
+                    }
+                }
             }
             .frame(maxWidth:.infinity,maxHeight:.infinity)
+            if let peek{
+                // A menu host has no device safe area. Restore it exactly once.
+                surface.padding(.leading,peek.leading).padding(.trailing,peek.trailing)
+                    .padding(.bottom,peek.bottom)
+                    .background{chatWallpaper}
+            }else{
+                interactiveSurface(surface,width:width,height:height,bottom:bottom,viewportBottom:viewportBottom,
+                                   searchLift:searchLift,reader:reader)
+                    .background{chatWallpaper.ignoresSafeArea()}
+            }
+        }
+    }
+
+    private var chatWallpaper:some View{
+        PixelWallpaper(choice:wallpaperChoice,imageData:wallpaperPhoto,brightness:wallpaperBrightness,
+                       pattern:wallpaperPattern,parallax:!isPeek && wallpaperParallax,animateLive:!isPeek)
+    }
+
+    private func interactiveSurface<V:View>(_ surface:V,width:CGFloat,height:CGFloat,bottom:CGFloat,
+                                            viewportBottom:CGFloat,searchLift:CGFloat,reader:ScrollViewProxy)->some View{
+        surface
             // Pin the search overlay to precisely the measured viewport,
             // even when the history itself extends under the safe areas.
             .frame(width:searchMode ? max(1,width):nil,height:searchMode ? max(1,height):nil)
@@ -1235,12 +1351,8 @@ private struct ChatContentView: View {
                 if #available(iOS 18.0,*),!searchMode{return}
                 if scrollNearBottom || historyFollowPending{scheduleHistoryFollow(reader)}
             }
-            .background{
-                PixelWallpaper(choice:wallpaperChoice,imageData:wallpaperPhoto,brightness:wallpaperBrightness,pattern:wallpaperPattern,parallax:true,animateLive:true)
-                    .ignoresSafeArea()
-            }
-        }
     }
+
     private func measuredChatFooter(height:CGFloat,bottom:CGFloat,width:CGFloat,viewportBottom:CGFloat)->some View{
         chatFooter(maxPanelHeight:max(100,height-170),safeBottom:bottom,width:width,viewportHeight:height,viewportBottom:viewportBottom)
             .background{
@@ -1267,10 +1379,50 @@ private struct ChatContentView: View {
         return max(0,footerHeight+max(0,containerBottom)+searchLift-nativeInset)
     }
 
-    private func messageScroll(width:CGFloat,top:CGFloat,bottom:CGFloat,reader:ScrollViewProxy)->some View{
+    private enum OpeningTarget:Equatable{
+        case message(UUID),unread(UUID),latest
+    }
+    private func openingTarget(_ rows:PixelChatHistory)->OpeningTarget{
+        if let target=validInitialHistoryTarget{return .message(target)}
+        if let first=rows.unreadAnchor{return .unread(first)}
+        return .latest
+    }
+    private func positionOpening(_ target:OpeningTarget,reader:ScrollViewProxy){
+        var transaction=Transaction(animation:nil)
+        transaction.disablesAnimations=true
+        withTransaction(transaction){
+            switch target{
+            case .message(let id):reader.scrollTo(id,anchor:.center)
+            case .unread:reader.scrollTo("chat.unread.divider",anchor:.center)
+            case .latest:positionHistoryImmediately(reader)
+            }
+        }
+    }
+
+    @ViewBuilder private func messageScroll(width:CGFloat,top:CGFloat,bottom:CGFloat,reader:ScrollViewProxy)->some View{
+        let rows=PixelChatHistory(chat?.messages ?? [],excluding:pendingDeletion,
+                                  boundary:visibleUnreadBoundary,captured:unreadBoundaryOwner==id)
         let scroll=ScrollView{
-            messageHistory(width:width,top:top,bottom:bottom)
+            messageHistory(rows,width:width,top:top,bottom:bottom)
         }.scrollIndicators(.hidden)
+        let target=openingTarget(rows)
+        let history=anchoredHistory(scroll,target:target)
+        if isPeek{
+            // Only move this menu's private viewport. SwiftUI cancels the
+            // pending placement on dismissal or when the unread anchor moves.
+            history.task(id:target){@MainActor in
+                if #available(iOS 18.0,*),target == .latest{return}
+                await Task.yield()
+                guard !Task.isCancelled else{return}
+                positionOpening(target,reader:reader)
+            }
+        }else{
+            interactiveHistory(history,target:target,reader:reader)
+        }
+    }
+
+    private func interactiveHistory<V:View>(_ history:V,target:OpeningTarget,reader:ScrollViewProxy)->some View{
+        let scroll=history
             .scrollDismissesKeyboard(.interactively)
             .contentShape(Rectangle())
             .simultaneousGesture(SpatialTapGesture(coordinateSpace:.global).onEnded{value in
@@ -1279,22 +1431,16 @@ private struct ChatContentView: View {
             .onAppear{
                 guard !usedInitialMessage else{return}
                 usedInitialMessage=true
-                if let target=validInitialHistoryTarget{
+                if target != .latest{
                     protectExplicitHistoryScroll()
-                    DispatchQueue.main.async{
-                        var transaction=Transaction(animation:nil);transaction.disablesAnimations=true
-                        withTransaction(transaction){reader.scrollTo(target,anchor:.center)}
-                    }
-                }else if #available(iOS 18.0,*) {
-                    // No post-appearance jump: the scroll view has already
-                    // laid out at the latest message using its initial offset.
-                }else{
-                    // iOS 17 fallback; do not wait for the normal 220 ms
-                    // keyboard/footer coalescer when entering a conversation.
-                    DispatchQueue.main.async{
+                }else if #available(iOS 18.0,*){
+                    return // Native initial offset has already positioned the history.
+                }
+                DispatchQueue.main.async{
+                    if target == .latest{
                         guard !historyUserScrolling,!searchMode,!selectionMode,Date()>=explicitScrollUntil else{return}
-                        positionHistoryImmediately(reader)
                     }
+                    positionOpening(target,reader:reader)
                 }
             }
             .onChange(of:chat?.messages.count ?? 0){old,new in
@@ -1363,15 +1509,19 @@ private struct ChatContentView: View {
         }
     }
 
+    @ViewBuilder private func anchoredHistory<V:View>(_ content:V,target:OpeningTarget)->some View{
+        if #available(iOS 18.0,*) {
+            let follow=isPeek ? target == .latest : (documentHistoryPinned || (historyPinnedToLatest && !historyUserScrolling && !searchMode && !selectionMode))
+            content
+                .defaultScrollAnchor(target == .latest ? .bottom:.top,for:.initialOffset)
+                .defaultScrollAnchor(.top,for:.alignment)
+                .defaultScrollAnchor(follow ? .bottom:nil,for:.sizeChanges)
+        }else{content}
+    }
+
     @ViewBuilder private func trackedMessageScroll<V:View>(_ content:V,reader:ScrollViewProxy)->some View{
         if #available(iOS 18.0,*) {
             content
-                // Initial offset and short-content alignment are independent.
-                // A long history starts at its latest message before the
-                // navigation transition draws; short histories stay at top.
-                .defaultScrollAnchor(validInitialHistoryTarget == nil ? .bottom:.top,for:.initialOffset)
-                .defaultScrollAnchor(.top,for:.alignment)
-                .defaultScrollAnchor((documentHistoryPinned || (historyPinnedToLatest && !historyUserScrolling && !searchMode && !selectionMode)) ? .bottom:nil,for:.sizeChanges)
                 .onScrollGeometryChange(for:ChatHistoryScrollMetrics.self){geometry in
                     ChatHistoryScrollMetrics(contentHeight:geometry.contentSize.height,
                         visibleHeight:max(0,geometry.containerSize.height-geometry.contentInsets.top-geometry.contentInsets.bottom),
@@ -1518,36 +1668,61 @@ private struct ChatContentView: View {
             .allowsHitTesting(showContent).transition(.identity)
     }
 
-    private func messageHistory(width:CGFloat,top:CGFloat,bottom:CGFloat)->some View {
-        let messages=(chat?.messages ?? []).filter{!pendingDeletion.contains($0.id)}
+    private func messageHistory(_ history:PixelChatHistory,width:CGFloat,top:CGFloat,bottom:CGFloat)->some View {
+        let messages=history.messages
+        let split=history.unreadIndex ?? history.endIndex
         let cal=Calendar.current
+        let maxWidth=PixelChatPresentationGeometry.bubbleWidth(screenWidth:width)
         return LazyVStack(spacing:0) {
             Color.clear.frame(height:top+52+((pinnedMessage != nil && !searchMode && !selectionMode) ? 46:0)).id("chat.history.top")
             if chat?.isBroadcast==true{
                 Text("Lista de transmissão · mensagens registradas somente neste dispositivo. Não há entrega real aos destinatários.").font(.caption).foregroundStyle(.white.opacity(0.9)).multilineTextAlignment(.center).padding(10).background(.black.opacity(0.55),in:RoundedRectangle(cornerRadius:13)).padding(.horizontal,32).padding(.vertical,12)
             }
-            PixelEmptyConversationNotice(date:messages.first?.date ?? Date())
+            PixelEmptyConversationNotice(interactive:!isPeek,date:messages.first?.date ?? Date())
                 .modifier(ChatHistoryTapProtected(enabled:lowerPanelsOpen))
                 .padding(.top,PixelChatPresentationGeometry.messageTop).padding(.bottom,PixelChatPresentationGeometry.messageBottom)
                 .accessibilityIdentifier("chat.start.notice")
-            ForEach(Array(messages.enumerated()),id:\.element.id) { index,msg in
-                let newDay=index>0 && !cal.isDate(messages[index-1].date,inSameDayAs:msg.date)
-                let tail=index==messages.count-1 || messages[index+1].mine != msg.mine || !cal.isDate(messages[index+1].date,inSameDayAs:msg.date)
-                let previousSame=index>0 && messages[index-1].mine==msg.mine && !newDay
-                if newDay {
-                    Text(chatDayTitle(msg.date))
-                        .font(.system(size:13,weight:.semibold)).foregroundStyle(pixelInk)
-                        .padding(.horizontal,20).padding(.vertical,4)
-                        .background(pixelCard,in:Capsule())
-                        .modifier(ChatHistoryTapProtected(enabled:lowerPanelsOpen))
-                        .padding(.vertical,10)
-                        .accessibilityAddTraits(.isHeader)
+            // The divider is a direct scroll target even before a distant
+            // unread row has been materialized. Slices share the same array.
+            ForEach(history[..<split],id:\.element.id){index,msg in
+                historyRow(index,msg,history:history,calendar:cal,maxWidth:maxWidth)
+            }
+            if let first=history.unreadIndex{
+                if first>0 && !cal.isDate(messages[first-1].date,inSameDayAs:messages[first].date){
+                    historyDay(messages[first].date)
                 }
-                messageRow(msg,tail:tail,maxWidth:PixelChatPresentationGeometry.bubbleWidth(screenWidth:width))
-                    .padding(.top,index==0 || newDay ? 0 : previousSame ? CGFloat(themeSpacing):CGFloat(themeSpacing+6))
-                    .id(msg.id)
+                PixelUnreadMessageBand(count:history.unreadQuantity)
+                    .padding(.vertical,6).id("chat.unread.divider")
+                    .modifier(ChatHistoryTapProtected(enabled:lowerPanelsOpen))
+            }
+            ForEach(history[split...],id:\.element.id){index,msg in
+                historyRow(index,msg,history:history,calendar:cal,maxWidth:maxWidth)
             }
             Color.clear.frame(height:max(10,bottom+10)).id("bottom")
+        }
+    }
+
+    private func historyDay(_ date:Date)->some View{
+        Text(chatDayTitle(date))
+            .font(.system(size:13,weight:.semibold)).foregroundStyle(pixelInk)
+            .padding(.horizontal,20).padding(.vertical,4)
+            .background(pixelCard,in:Capsule())
+            .modifier(ChatHistoryTapProtected(enabled:lowerPanelsOpen))
+            .padding(.vertical,10)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func historyRow(_ index:Int,_ msg:Message,history:PixelChatHistory,calendar:Calendar,maxWidth:CGFloat)->some View{
+        let messages=history.messages
+        let startsUnread=index==history.unreadIndex
+        let newDay=index>0 && !calendar.isDate(messages[index-1].date,inSameDayAs:msg.date)
+        let tail=index==messages.count-1 || index+1==history.unreadIndex || messages[index+1].mine != msg.mine || !calendar.isDate(messages[index+1].date,inSameDayAs:msg.date)
+        let previousSame=index>0 && messages[index-1].mine==msg.mine
+        return VStack(spacing:0){
+            if newDay && !startsUnread{historyDay(msg.date)}
+            messageRow(msg,tail:tail,maxWidth:maxWidth)
+                .padding(.top,index==0 || newDay || startsUnread ? 0 : previousSame ? CGFloat(themeSpacing):CGFloat(themeSpacing+6))
+                .id(msg.id)
         }
     }
 
@@ -1586,6 +1761,7 @@ private struct ChatContentView: View {
             } label: {
                 HStack(spacing:5) {
                     headerContactAvatar
+                        .anchorPreference(key:PixelChatRecadoAvatarKey.self,value:.bounds){$0}
                     VStack(alignment:.leading,spacing:1) {
                         Text(chat?.title ?? "Conversa").font(.system(size:16,weight:.semibold)).lineLimit(1)
                         if chat?.group==true || chat?.isBroadcast==true || chat?.isUnknownSender==true || chat?.title.hasPrefix("Minhas notas")==true {
@@ -1677,21 +1853,26 @@ private struct ChatContentView: View {
     // Keep the exact same silhouette for the background, visible content,
     // touch region and native context menu preview. The alignment frame
     // remains outside the preview shape to avoid a rectangular blur.
-    private func messageBubble(_ m:Message,tail requestedTail:Bool,maxWidth:CGFloat)->some View {
+    @ViewBuilder private func messageBubble(_ m:Message,tail requestedTail:Bool,maxWidth:CGFloat)->some View {
         let tail=requestedTail && !isInlineMedia(m)
         let shape=ChatBubbleShape(mine:m.mine,tail:tail,cornerRadius:CGFloat(themeRadius))
-        return messageBubbleVisual(m,tail:tail,maxWidth:maxWidth)
-            .modifier(ChatHistoryTapProtected(enabled:lowerPanelsOpen))
-            .opacity((messageMenu?.message.id==m.id && emojiTarget==nil) || outgoingFlight?.id==m.id ? 0:1)
-            .accessibilityHidden(outgoingFlight?.id==m.id)
-            .allowsHitTesting(outgoingFlight?.id != m.id)
-            .contentShape(.interaction,shape)
-            .onLongPressGesture(minimumDuration:0.38) {
-                if !selectionMode && m.kind != "deleted" { openMessageMenu(m,tail:tail,width:maxWidth) }
-            }
-            .anchorPreference(key:PixelMessageBoundsKey.self,value:.bounds){[m.id:$0]}
-            .accessibilityAction(named:Text("Opções da mensagem")) { openMessageMenu(m,tail:tail,width:maxWidth) }
-            .accessibilityAction(named:Text("Responder")) { reply=m }
+        let bubble=messageBubbleVisual(m,tail:tail,maxWidth:maxWidth)
+        if isPeek{
+            bubble
+        }else{
+            bubble
+                .modifier(ChatHistoryTapProtected(enabled:lowerPanelsOpen))
+                .opacity((messageMenu?.message.id==m.id && emojiTarget==nil) || outgoingFlight?.id==m.id ? 0:1)
+                .accessibilityHidden(outgoingFlight?.id==m.id)
+                .allowsHitTesting(outgoingFlight?.id != m.id)
+                .contentShape(.interaction,shape)
+                .onLongPressGesture(minimumDuration:0.38) {
+                    if !selectionMode && m.kind != "deleted" { openMessageMenu(m,tail:tail,width:maxWidth) }
+                }
+                .anchorPreference(key:PixelMessageBoundsKey.self,value:.bounds){[m.id:$0]}
+                .accessibilityAction(named:Text("Opções da mensagem")) { openMessageMenu(m,tail:tail,width:maxWidth) }
+                .accessibilityAction(named:Text("Responder")) { reply=m }
+        }
     }
     private func messageBubbleVisual(_ m:Message,tail requestedTail:Bool,maxWidth:CGFloat)->some View {
         let tail=requestedTail && !isInlineMedia(m)
@@ -1754,7 +1935,7 @@ private struct ChatContentView: View {
                         PixelAlbumGrid(items:items,width:innerWidth,onOpen:{index in
                             if let index,items.indices.contains(index){openPhoto(items[index].message(parent:m),source:items[index].id)}
                             else{viewedAlbum=PixelAlbumViewRequest(message:m)}
-                        },transitionNamespace:messageMenu==nil && !reduceMotion ? photoZoomNamespace:nil)
+                        },transitionNamespace:!isPeek && messageMenu==nil && !reduceMotion ? photoZoomNamespace:nil)
                         if !m.text.isEmpty{Text(m.text).font(.subheadline).frame(maxWidth:innerWidth-16,alignment:.leading).padding(8)}
                         timeView(m).padding(.horizontal,10).frame(height:26)
                     }
@@ -1796,7 +1977,7 @@ private struct ChatContentView: View {
             case "location":
                 if locationCard{
                     PixelLocationMapBubble(message:m,width:innerWidth,loading:loadingLocationPreviewID==m.id,
-                        onLoad:messageMenu==nil && !selectionMode ? {loadLocationPreview(m)}:nil,
+                        onLoad:messageMenu==nil && !selectionMode ? {if !isPeek{loadLocationPreview(m)}}:nil,
                         onOpen:messageMenu==nil && !selectionMode ? {composerFocused=false;locationNavigationTabScope.setActive(true,model:model);viewedStaticLocation=m}:nil){
                         timeView(m,mediaOverlay:true)
                     }
@@ -1809,7 +1990,8 @@ private struct ChatContentView: View {
                                     avatarIndex:avatarIndex,canVote:messageMenu==nil && !selectionMode && chat?.blocked != true && chat?.groupPreferences?.leftGroup != true,
                                     canInspect:messageMenu==nil && !selectionMode,
                                     onVote:{index in model.toggleLocalPollVote(message:m.id,in:id,option:index)},
-                                    onShowVotes:{guard messageMenu==nil,!selectionMode else{return};composerFocused=false;pollVotesTarget=m}){
+                                    onShowVotes:{guard messageMenu==nil,!selectionMode else{return};composerFocused=false;pollVotesTarget=m},
+                                    passive:isPeek){
                         timeView(m)
                     }
                 }else{textMessage(m,width:innerWidth)}
@@ -1859,7 +2041,7 @@ private struct ChatContentView: View {
                 } label:{
                     quoteBlock(author:quote.mine.map{$0 ? "Você":(chat?.title ?? "Contato")} ?? "Mensagem respondida",
                                text:quote.quote,foreground:quote.mine == true && !m.mine ? pixelAdaptiveColor(dark:0x3BC2B8,light:0x177A72):foreground(m),background:ChatColors.quoteTint(for:m.mine ? bubbleColor:receivedHex),bodyForeground:foreground(m),original:m.replyToID.flatMap{source in chat?.messages.first{$0.id==source}})
-                }.buttonStyle(.plain).accessibilityHint("Ir para a mensagem original")
+                }.buttonStyle(.plain).accessibilityHint(m.replyToID != nil ? "Ir para a mensagem original":"")
                 inlineText(quote.body,m,width:max(1,width-16),fillsProposal:true)
             }
         } else {
@@ -2339,7 +2521,7 @@ private struct ChatContentView: View {
         let size=PixelGIFGeometry.bubble(m,maximumWidth:width)
         return VStack(alignment:.trailing,spacing:0){
             PixelGIFBubbleContent(message:m,size:size){timeView(m,mediaOverlay:true)}
-                .modifier(PixelPhotoZoomSource(id:m.id,namespace:messageMenu==nil && !reduceMotion ? photoZoomNamespace:nil,cornerRadius:20))
+                .modifier(PixelPhotoZoomSource(id:m.id,namespace:!isPeek && messageMenu==nil && !reduceMotion ? photoZoomNamespace:nil,cornerRadius:20))
                 .contentShape(RoundedRectangle(cornerRadius:20))
                 .accessibilityLabel("GIF de demonstração")
                 .onTapGesture{openPhoto(m,source:m.id)}
@@ -2355,7 +2537,7 @@ private struct ChatContentView: View {
             PixelChatMediaContent(message:m,size:size,hasThumbnail:hasThumb,visual:visual,ink:foreground(m)){
                 timeView(m,mediaOverlay:true)
             }
-                .modifier(PixelPhotoZoomSource(id:m.id,namespace:messageMenu==nil && !reduceMotion && m.videoMedia==nil && hasThumb ? photoZoomNamespace:nil,cornerRadius:20))
+                .modifier(PixelPhotoZoomSource(id:m.id,namespace:!isPeek && messageMenu==nil && !reduceMotion && m.videoMedia==nil && hasThumb ? photoZoomNamespace:nil,cornerRadius:20))
                 .accessibilityLabel(m.videoMedia != nil ? "Vídeo local":m.photoJPEG != nil ? "Foto local":chatMessageSnippet(m)+" de demonstração")
                 .onTapGesture{
                     if let movie=m.videoMedia{viewedVideo=movie}
@@ -2388,7 +2570,7 @@ private struct ChatContentView: View {
             // This touch surface is a sibling, not a child, of the changing
             // visual composer. The same native recognizer owns the hold even
             // as the normal controls disappear and the recording footer grows.
-            if empty || inlineVoice.isActive{
+            if !isPeek && (empty || inlineVoice.isActive){
                 PixelInlineVoicePressSurface(enabled:inlineVoice.phase == .idle || inlineVoice.phase == .held,
                     onBegin:{beginInlineVoice(locked:false)},
                     onMove:{inlineVoice.move($0)},
@@ -2442,7 +2624,11 @@ private struct ChatContentView: View {
                 }
                 .modifier(PixelVoiceReturn(active:inlineVoice.isActive,x:-38,delay:0.14))
                 HStack(spacing:2) {
-                    TextField("",text:$draft,axis:.vertical).focused($composerFocused).lineLimit(1...4).padding(.leading,11).accessibilityLabel("Mensagem")
+                    if isPeek{
+                        Text(" ").frame(maxWidth:.infinity,alignment:.leading).padding(.leading,11)
+                    }else{
+                        TextField("",text:$draft,axis:.vertical).focused($composerFocused).lineLimit(1...4).padding(.leading,11).accessibilityLabel("Mensagem")
+                    }
                     Button{
                         if showStickerPack && !composerFocused{beginStickerKeyboardHandoff()}
                         else{
@@ -2633,7 +2819,7 @@ private struct ChatContentView: View {
         case .location:showLocation=true
         case .contact:showContactAttachment=true
         case .document:openDocumentMenu()
-        case .poll:showPollAttachment=true
+        case .poll:closeAttachments(animated:false);showPollAttachment=true
         case .event:showEventAttachment=true
         case .pix:showPixAttachment=true
         }

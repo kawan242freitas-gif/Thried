@@ -87,7 +87,7 @@ struct PixelPlusView:View {
             AccountCard{
                 Button{
                     model.scheduleIncomingDemoMessage()
-                    simulationNotice="Uma mensagem fictícia aparecerá em 5 segundos. Abra outra conversa para testar o contador no botão voltar."
+                    simulationNotice="Uma mensagem fictícia chegará em 5 segundos. Volte à lista para ver a digitação, o banner e os contadores."
                     showNotice=true
                 }label:{
                     AccountRow(title:model.demoMessagePending ? "Teste agendado":"Simular mensagem recebida",icon:.chat,subtitle:"Receber mensagem de demonstração",arrow:false)

@@ -165,6 +165,7 @@ struct PixelVoiceMessageContent<Stamp: View>: View {
     var onSeek: ((Double) -> Void)? = nil
     @ViewBuilder var stamp: () -> Stamp
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.pixelChatPassive) private var passive
     @State private var samples: [CGFloat] = []
     private var fraction: Double { min(1, max(0, progress.isFinite ? progress : 0)) }
     private var durationText: String { chatDuration(elapsed ?? message.duration) }
@@ -254,6 +255,7 @@ struct PixelVoiceMessageContent<Stamp: View>: View {
             }
         }.frame(width:width)
             .task(id:message.id) {
+                guard !passive else{return} // Cached waveform only, no temporary audio file.
                 samples = await PixelVoiceWaveSamples.samples(for:message.id,audio:message.recordedAudio)
             }
     }

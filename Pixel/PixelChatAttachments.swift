@@ -826,8 +826,8 @@ struct PixelChatPollEditor:View{
     @State private var multiple=true
     @State private var closingDuration:PixelPollCloseDuration = .twentyFourHours
     @State private var closingMenuOpen=false
-    @FocusState private var focusedQuestion:Bool
-    @FocusState private var focusedOption:UUID?
+    private enum Field:Hashable{case question,option(UUID)}
+    @FocusState private var focusedField:Field?
     let onCreate:(String,[String],Bool,Date)->Void
     private var limit:Int{PixelPollMetadata.maximumOptions}
     private var valid:[String]{options.map{$0.text.trimmingCharacters(in:.whitespacesAndNewlines)}.filter{!$0.isEmpty}}
@@ -844,7 +844,10 @@ struct PixelChatPollEditor:View{
                 ScrollView{
                     VStack(alignment:.leading,spacing:14){
                         Text("Pergunta").font(.subheadline).foregroundStyle(pixelMuted).padding(.leading,12)
-                        TextField("Faça uma pergunta",text:$question,axis:.vertical).focused($focusedQuestion).lineLimit(1...4).padding(16).background(attachmentButton,in:RoundedRectangle(cornerRadius:18))
+                        TextField("Faça uma pergunta",text:$question,axis:.vertical)
+                            .focused($focusedField,equals:.question).lineLimit(1...4)
+                            .padding(16).background(attachmentButton,in:RoundedRectangle(cornerRadius:18))
+                            .accessibilityIdentifier("poll.question")
                         Text("Opções").font(.subheadline).foregroundStyle(pixelMuted).padding(.top,8).padding(.leading,12)
                         VStack(spacing:0){
                             // Render immutable IDs, never an index-backed binding to a
@@ -853,7 +856,9 @@ struct PixelChatPollEditor:View{
                             ForEach(Array(options.enumerated()),id:\.element.id){index,option in
                                 HStack{
                                     TextField("Adicionar",text:optionText(option.id)).lineLimit(1)
-                                        .focused($focusedOption,equals:option.id)
+                                        .focused($focusedField,equals:.option(option.id))
+                                        .submitLabel(.next)
+                                        .onSubmit{focusNext(after:option.id,reader:reader)}
                                         .accessibilityLabel("Opção \(index+1)")
                                     if index>=2{
                                         Button{
@@ -890,7 +895,7 @@ struct PixelChatPollEditor:View{
                         Text("Encerramento da enquete").font(.subheadline).foregroundStyle(pixelMuted)
                             .padding(.top,8).padding(.leading,12)
                         Button{
-                            focusedOption=nil;focusedQuestion=false
+                            focusedField=nil
                             closingMenuOpen.toggle()
                         }label:{
                             HStack{
@@ -929,6 +934,23 @@ struct PixelChatPollEditor:View{
             }.allowsHitTesting(closingMenuOpen).accessibilityHidden(!closingMenuOpen)
         }
         .presentationDetents([.large]).presentationCornerRadius(34)
+        .modifier(PixelTextEditorFocusScope())
+        .task{
+            // Wait for the actual modal to settle. Never replace a field
+            // that the user has already tapped during the transition.
+            do{try await Task.sleep(for:.milliseconds(340))}catch{return}
+            guard !Task.isCancelled,focusedField==nil,!closingMenuOpen else{return}
+            focusedField = .question
+        }
+    }
+    private func focusNext(after id:UUID,reader:ScrollViewProxy){
+        guard let index=options.firstIndex(where:{$0.id==id}) else{return}
+        if options.indices.contains(index+1){
+            let next=options[index+1].id
+            focusedField = .option(next)
+            withAnimation(reduceMotion ? nil:.easeOut(duration:0.18)){reader.scrollTo(next,anchor:.center)}
+        }else if options.count<limit{addOption(reader)}
+        else{focusedField=nil}
     }
     private func addOption(_ reader:ScrollViewProxy){
         guard options.count<limit else{return}
@@ -936,7 +958,7 @@ struct PixelChatPollEditor:View{
         withAnimation(reduceMotion ? nil:.snappy(duration:0.20)){options.append(draft)}
         DispatchQueue.main.async{
             guard options.contains(where:{$0.id==draft.id}) else{return}
-            focusedOption=draft.id
+            focusedField = .option(draft.id)
             withAnimation(reduceMotion ? nil:.snappy(duration:0.25)){reader.scrollTo(draft.id,anchor:.bottom)}
         }
     }
@@ -950,14 +972,14 @@ struct PixelChatPollEditor:View{
     }
     private func removeOption(_ id:UUID){
         guard options.count>2,let index=options.firstIndex(where:{$0.id==id}),index>=2 else{return}
-        if focusedOption==id{
+        if focusedField == .option(id){
             // Move focus to a surviving field before destroying the focused
             // row, and avoid an animated removal during keyboard teardown.
             let survivor=options[index-1].id
             var transaction=Transaction(animation:nil)
             transaction.disablesAnimations=true
             withTransaction(transaction){
-                focusedOption=survivor
+                focusedField = .option(survivor)
                 options.removeAll{$0.id==id}
             }
         }else{

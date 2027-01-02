@@ -28,6 +28,9 @@ struct PixelDirectCamera:View{
     @State private var selectedMode=1
     @State private var effectsShown=false
     @State private var effect=0
+    @State private var noteFlipBlur:Double=0
+    @State private var noteFlipInFlight=false
+    @State private var noteFlipTask:Task<Void,Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var camera=PixelDirectCameraController()
     @Environment(\.scenePhase) private var scenePhase
@@ -38,7 +41,10 @@ struct PixelDirectCamera:View{
 
     var body:some View{
         Group{
-        if onGalleryAsset != nil && onOpenGallery != nil{chatCameraLayout}
+        if onGalleryAsset != nil && onOpenGallery != nil{
+            if selectedMode==2{videoNoteCameraLayout}
+            else{chatCameraLayout}
+        }
         else{GeometryReader{geo in
             let width=geo.size.width
             let previewHeight=min(width*(camera.videoMode ? 16.0/9.0:4.0/3.0),max(120,geo.size.height-218))
@@ -144,14 +150,18 @@ struct PixelDirectCamera:View{
             camera.activate(video:startVideo && onVideo != nil)
             if onGalleryAsset != nil{gallery.refresh()}
         }
-        .onDisappear{visible=false;camera.deactivate();gallery.stop()}
+        .onDisappear{visible=false;cancelNoteFlip();camera.deactivate();gallery.stop()}
         .onChange(of:scenePhase){_,phase in
-            if phase == .background{camera.deactivate()}
-            else if phase == .active,visible{
-                if camera.needsActivation && !fullGallery{camera.activate(video:camera.videoMode)}
+            if phase != .active{cancelNoteFlip();camera.suspendForScene()}
+            else if visible{
+                if !fullGallery{
+                    camera.resumeAfterScene(video:onGalleryAsset != nil && onOpenGallery != nil ? selectedMode != 1:camera.videoMode)
+                }
                 if onGalleryAsset != nil{gallery.refresh()}
             }
         }
+        // The app switcher must not display a stale live camera image.
+        .overlay{if scenePhase != .active{Color.black.ignoresSafeArea().accessibilityHidden(true)}}
         .sheet(isPresented:$fullGallery,onDismiss:finishFullGallery){
             PixelCameraPhotoGallery(library:gallery,hd:Binding(get:{selectedHD},set:{selectedHD=$0;onGalleryQuality?($0)}),multipleAllowed:onGalleryBatch != nil,
                 onClose:{fullGallery=false},onSelect:{assets in galleryPending=assets;fullGallery=false},
@@ -175,12 +185,6 @@ struct PixelDirectCamera:View{
                         .saturation(effect==1 && !camera.videoMode ? 0:1)
                         .brightness(effect==2 && !camera.videoMode ? 0.12:0)
                         .frame(maxWidth:.infinity,maxHeight:.infinity).clipped()
-                    if selectedMode==2{
-                        Circle().strokeBorder(.white.opacity(0.9),lineWidth:2)
-                            .frame(width:min(width*0.83,geo.size.height*0.53),height:min(width*0.83,geo.size.height*0.53))
-                            .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.center)
-                            .allowsHitTesting(false).accessibilityHidden(true)
-                    }
                     HStack{
                         chatControl("xmark",label:"Fechar câmera"){camera.deactivate();onCancel()}
                         Spacer()
@@ -262,6 +266,134 @@ struct PixelDirectCamera:View{
             }.foregroundStyle(.white)
         }
     }
+    // Recado de vídeo uses a true square live-preview crop. Nothing from
+    // the regular camera or photo gallery is visible outside the circle.
+    private var videoNoteCameraLayout:some View{
+        GeometryReader{geo in
+            let g=PixelVideoNoteCameraGeometry(size:geo.size)
+            ZStack{
+                Color(white:0.052)
+                ZStack{
+                    PixelDirectCameraPreview(session:camera.session,angle:$angle,onFocus:camera.focus)
+                    PixelCameraNoteBlur(progress:noteFlipBlur)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                    Color.black.opacity(noteFlipBlur*0.12)
+                        .allowsHitTesting(false)
+                    if (!camera.ready || (camera.busy && !camera.recording)) && !noteFlipInFlight{
+                        ProgressView().tint(.white).padding(11)
+                            .background(.black.opacity(0.40),in:Circle())
+                            .allowsHitTesting(false)
+                    }
+                }
+                .frame(width:g.diameter,height:g.diameter)
+                .clipShape(Circle())
+                .position(g.previewCenter)
+                .accessibilityIdentifier("camera.videoNote.preview")
+
+                // Fixed timer and real camera hardware controls.
+                HStack(spacing:6){
+                    noteControl("xmark",label:"Fechar câmera",size:40){cancelNoteFlip();camera.deactivate();onCancel()}
+                    Spacer(minLength:2)
+                    noteControl("moon.haze.fill",label:"Pouca luz",size:40,ink:camera.lowLightEnabled ? .yellow:.white){camera.toggleLowLight()}
+                        .disabled(!camera.lowLightSupported || camera.busy || !camera.ready)
+                        .opacity(camera.lowLightSupported ? 1:0.40)
+                        .accessibilityValue(camera.lowLightEnabled ? "Ativado":"Desativado")
+                    noteControl(camera.flash == .off ? "bolt.slash.fill":"bolt.fill",label:"Flash",size:40,ink:camera.flash == .on ? .yellow:.white){camera.cycleFlash()}
+                        .disabled(!camera.hasFlash || !camera.ready || camera.busy)
+                        .opacity(camera.hasFlash ? 1:0.40)
+                }
+                .padding(.horizontal,12)
+                .position(x:g.width/2,y:g.headerY)
+                TimelineView(.periodic(from:.now,by:1)){ctx in
+                    let seconds=camera.recording ? min(59,max(0,Int(ctx.date.timeIntervalSince(camera.recordedAt ?? ctx.date)))):0
+                    Text(String(format:"%02d:%02d",seconds/60,seconds%60))
+                        .font(.system(size:16,weight:.medium,design:.monospaced))
+                        .foregroundStyle(camera.recording ? Color.red:Color.white)
+                        .frame(width:74,height:36)
+                        .background(Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:10))
+                        .accessibilityLabel("Tempo de gravação")
+                }.position(x:g.width/2,y:g.headerY)
+                noteControl("wand.and.rays",label:"Melhorar iluminação",size:38,ink:camera.enhancementEnabled ? .yellow:.white){camera.toggleEnhancement()}
+                    .disabled(!camera.enhancementSupported || !camera.ready || camera.busy)
+                    .opacity(camera.enhancementSupported ? 1:0.40)
+                    .accessibilityValue(camera.enhancementEnabled ? "Ativado":"Desativado")
+                    .position(x:g.effectX,y:g.shutterY)
+                chatShutter.position(x:g.width/2,y:g.shutterY)
+                    .disabled(noteFlipInFlight)
+                if !camera.frontCamera && !camera.recording{
+                    Button{
+                        let choices=camera.zoomChoices
+                        guard !choices.isEmpty else{return}
+                        let index=choices.firstIndex(of:camera.zoomValue) ?? 0
+                        camera.zoom(to:choices[(index+1)%choices.count])
+                    }label:{
+                        Text(camera.zoomValue==0.5 ? "0,5×":camera.zoomValue==2 ? "2×":"1×")
+                            .font(.system(size:13,weight:.semibold)).foregroundStyle(.yellow)
+                            .frame(width:38,height:38).background(Color.white.opacity(0.08),in:Circle())
+                            .frame(minWidth:44,minHeight:44)
+                    }.buttonStyle(.plain)
+                        .disabled(!camera.ready || camera.busy || noteFlipInFlight)
+                        .accessibilityLabel("Alterar zoom")
+                        .position(x:g.zoomX,y:g.shutterY)
+                        .transition(.opacity)
+                }
+                noteControl("arrow.triangle.2.circlepath",label:"Alternar câmera",size:48){flipVideoNoteCamera()}
+                    .disabled(!camera.ready || camera.busy || !camera.canFlip || noteFlipInFlight)
+                    .position(x:g.flipX,y:g.shutterY)
+
+                ZStack{
+                    Color.black
+                    chatModeButton("VÍDEO",mode:0).frame(width:55)
+                        .position(x:max(27,g.width*0.065),y:g.modeHeight/2)
+                    chatModeButton("FOTO",mode:1).frame(width:55)
+                        .position(x:g.width*0.203,y:g.modeHeight/2)
+                    chatModeButton("RECADO DE VÍDEO",mode:2).frame(width:min(190,g.width*0.45))
+                        .position(x:g.width/2,y:g.modeHeight/2)
+                }
+                .frame(width:g.width,height:g.modeHeight)
+                .position(x:g.width/2,y:g.modeY)
+                .disabled(camera.busy || !camera.ready || requestingMic || noteFlipInFlight)
+            }
+            .foregroundStyle(.white)
+        }.ignoresSafeArea(.container)
+        .onDisappear{cancelNoteFlip()}
+    }
+    private func noteControl(_ icon:String,label:String,size:CGFloat,ink:Color = .white,action:@escaping()->Void)->some View{
+        Button(action:action){
+            Image(systemName:icon).font(.system(size:size*0.48,weight:.medium))
+                .foregroundStyle(ink).frame(width:size,height:size)
+                .background(Color.white.opacity(0.08),in:Circle())
+                .frame(minWidth:44,minHeight:44).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(label)
+    }
+    private func flipVideoNoteCamera(){
+        guard camera.ready,!camera.busy,camera.canFlip,!noteFlipInFlight else{return}
+        if reduceMotion{camera.flip();return}
+        noteFlipInFlight=true
+        withAnimation(.easeInOut(duration:PixelVideoNoteCameraGeometry.flipBlurIn)){noteFlipBlur=1}
+        noteFlipTask=Task{@MainActor in
+            do{
+                try await Task.sleep(for:.milliseconds(340))
+                guard !Task.isCancelled,visible,scenePhase == .active else{cancelNoteFlip();return}
+                camera.flip()
+                // Wait for the new preview rather than revealing an empty layer.
+                let started=Date()
+                while camera.busy && Date().timeIntervalSince(started)<2{
+                    try await Task.sleep(for:.milliseconds(30))
+                }
+                try await Task.sleep(for:.milliseconds(220))
+                guard !Task.isCancelled,visible,scenePhase == .active else{cancelNoteFlip();return}
+                withAnimation(.easeInOut(duration:PixelVideoNoteCameraGeometry.flipBlurOut)){noteFlipBlur=0}
+                try await Task.sleep(for:.milliseconds(400))
+                noteFlipInFlight=false;noteFlipTask=nil
+            }catch{}
+        }
+    }
+    private func cancelNoteFlip(){
+        noteFlipTask?.cancel();noteFlipTask=nil
+        var transaction=Transaction(animation:nil);transaction.disablesAnimations=true
+        withTransaction(transaction){noteFlipInFlight=false;noteFlipBlur=0}
+    }
     private func galleryStrip(cell:CGFloat)->some View{
         Group{
             if gallery.allowed,let assets=gallery.assets,assets.count>0{
@@ -327,7 +459,7 @@ struct PixelDirectCamera:View{
     private func chatModeButton(_ title:String,mode:Int)->some View{
         Button{
             guard selectedMode != mode else{return}
-            if mode==1{selectedMode=mode;camera.setMode(video:false);return}
+            if mode==1{cancelNoteFlip();selectedMode=mode;camera.setMode(video:false);return}
             func select(){selectedMode=mode;effect=0;effectsShown=false;if !camera.videoMode{camera.setMode(video:true)}}
             switch AVCaptureDevice.authorizationStatus(for:.audio){
             case .authorized:select()
@@ -377,6 +509,51 @@ struct PixelDirectCamera:View{
                 .padding(.horizontal,18).frame(height:42)
                 .background(camera.videoMode==video ? Color.white.opacity(0.14):Color.clear,in:Capsule())
         }.buttonStyle(.plain).accessibilityAddTraits(camera.videoMode==video ? .isSelected:[])
+    }
+}
+
+// Animate the real UIKit blur intensity, not alpha on an effect view.
+// The same host remains mounted throughout the flip.
+private struct PixelCameraNoteBlur:View,Animatable{
+    var progress:Double
+    var animatableData:Double{
+        get{progress}
+        set{progress=newValue}
+    }
+    var body:some View{PixelCameraNoteNativeBlur(progress:progress)}
+}
+private struct PixelCameraNoteNativeBlur:UIViewRepresentable{
+    let progress:Double
+    final class Coordinator{
+        var animator:UIViewPropertyAnimator?
+    }
+    func makeCoordinator()->Coordinator{Coordinator()}
+    func makeUIView(context:Context)->UIVisualEffectView{
+        let view=UIVisualEffectView(effect:nil)
+        view.isUserInteractionEnabled=false
+        view.accessibilityElementsHidden=true
+        view.isHidden=true
+        return view
+    }
+    func updateUIView(_ uiView:UIVisualEffectView,context:Context){
+        let amount=CGFloat(min(1,max(0,progress)))
+        if amount<=0.001{
+            context.coordinator.animator?.fractionComplete=0
+            uiView.isHidden=true
+            return
+        }
+        uiView.isHidden=false
+        if context.coordinator.animator==nil{
+            let animator=UIViewPropertyAnimator(duration:1,curve:.linear){[weak uiView] in
+                uiView?.effect=UIBlurEffect(style:.systemMaterialDark)
+            }
+            animator.startAnimation();animator.pauseAnimation()
+            context.coordinator.animator=animator
+        }
+        context.coordinator.animator?.fractionComplete=amount
+    }
+    static func dismantleUIView(_ uiView:UIVisualEffectView,coordinator:Coordinator){
+        coordinator.animator?.stopAnimation(true);coordinator.animator=nil;uiView.effect=nil
     }
 }
 
@@ -450,6 +627,15 @@ private final class PixelDirectCameraController:NSObject,ObservableObject,AVCapt
     private var configuredVideo=false
     private var observers:[NSObjectProtocol]=[]
     private var exportTask:Task<Void,Never>?
+    // Main-thread session intent is separate from the hardware generation.
+    // A system pause invalidates pending callbacks, not the capture screen.
+    private var wantsSession=false
+    private var sceneSuspended=false
+    private var systemInterrupted=false
+    private var desiredVideo=false
+    private var recoveryBudget=0
+    private var resumeTask:Task<Void,Never>?
+    private var foreground:Bool{!sceneSuspended && UIApplication.shared.applicationState == .active}
     @Published private(set) var ready=false
     @Published private(set) var busy=false
     @Published private(set) var recording=false
@@ -460,6 +646,11 @@ private final class PixelDirectCameraController:NSObject,ObservableObject,AVCapt
     @Published private(set) var zoomChoices:[CGFloat]=[1]
     @Published private(set) var zoomValue:CGFloat=1
     @Published private(set) var canFlip=true
+    @Published private(set) var frontCamera=false
+    @Published private(set) var lowLightSupported=false
+    @Published private(set) var lowLightEnabled=false
+    @Published private(set) var enhancementSupported=false
+    @Published private(set) var enhancementEnabled=false
     var onPhoto:((Data)->Void)?
     var onMovie:((PixelVideoMedia)->Void)?
     var onFailure:(()->Void)?
@@ -468,19 +659,68 @@ private final class PixelDirectCameraController:NSObject,ObservableObject,AVCapt
         super.init()
         let center=NotificationCenter.default
         observers.append(center.addObserver(forName:AVCaptureSession.wasInterruptedNotification,object:session,queue:.main){[weak self] _ in
-            guard let self,self.token != nil else{return}
-            // A capture interrupted by the system is not a completed draft.
-            // Present the existing retry state rather than retaining a blank preview.
-            self.fail()
+            guard let self,self.wantsSession,self.token != nil else{return}
+            self.systemInterrupted=true
+            self.suspendHardware()
         })
-        observers.append(center.addObserver(forName:AVCaptureSession.runtimeErrorNotification,object:session,queue:.main){[weak self] _ in
-            guard let self,self.token != nil else{return};self.fail()
+        observers.append(center.addObserver(forName:AVCaptureSession.interruptionEndedNotification,object:session,queue:.main){[weak self] _ in
+            guard let self,self.wantsSession else{return}
+            self.systemInterrupted=false
+            if self.foreground{self.recoveryBudget=3;self.scheduleResume()}
+        })
+        observers.append(center.addObserver(forName:UIApplication.willResignActiveNotification,object:nil,queue:.main){[weak self] _ in
+            self?.suspendForScene()
+        })
+        observers.append(center.addObserver(forName:AVCaptureSession.runtimeErrorNotification,object:session,queue:.main){[weak self] notification in
+            guard let self,self.wantsSession,self.token != nil else{return}
+            let error=notification.userInfo?[AVCaptureSessionErrorKey] as? NSError
+            if error?.code == AVError.Code.mediaServicesWereReset.rawValue{
+                self.suspendHardware()
+                self.queue.async{[weak self] in self?.configured=false}
+                if self.foreground{self.systemInterrupted=false;self.recoveryBudget=3;self.scheduleResume()}
+            }else if !self.foreground || self.session.isInterrupted ||
+                        error?.code == AVError.Code.deviceIsNotAvailableInBackground.rawValue ||
+                        error?.code == AVError.Code.sessionWasInterrupted.rawValue{
+                self.systemInterrupted=self.session.isInterrupted
+                self.suspendHardware()
+                if self.foreground && !self.systemInterrupted{self.recoveryBudget=3;self.scheduleResume()}
+            }else{
+                self.fail()
+            }
         })
     }
-    deinit{observers.forEach{NotificationCenter.default.removeObserver($0)}}
+    deinit{observers.forEach{NotificationCenter.default.removeObserver($0)};resumeTask?.cancel()}
 
     func activate(video:Bool){
-        guard token==nil else{return}
+        wantsSession=true;desiredVideo=video
+        sceneSuspended=UIApplication.shared.applicationState != .active
+        systemInterrupted=false
+        startIfPossible()
+    }
+    func suspendForScene(){
+        sceneSuspended=true
+        resumeTask?.cancel();resumeTask=nil
+        suspendHardware()
+    }
+    func resumeAfterScene(video:Bool){
+        guard wantsSession else{return}
+        sceneSuspended=false;systemInterrupted=false;desiredVideo=video
+        recoveryBudget=3
+        scheduleResume()
+    }
+    private func scheduleResume(){
+        guard wantsSession,foreground,!systemInterrupted,token==nil else{return}
+        resumeTask?.cancel()
+        resumeTask=Task{@MainActor [weak self] in
+            do{try await Task.sleep(for:.milliseconds(240))}catch{return}
+            guard let self,!Task.isCancelled else{return}
+            self.resumeTask=nil
+            self.startIfPossible()
+        }
+    }
+    private func startIfPossible(){
+        guard wantsSession,foreground,!systemInterrupted,token==nil else{return}
+        let video=desiredVideo
         let id=UUID();setToken(id)
         ready=false;busy=false;recording=false;recordedAt=nil;videoMode=video;flash=video ? .off:.auto
         queue.async{[self] in
@@ -491,17 +731,25 @@ private final class PixelDirectCameraController:NSObject,ObservableObject,AVCapt
             guard configureMode(video:video) else{notifyFailure(id);return}
             guard token==id else{return}
             if !session.isRunning{session.startRunning()}
-            let running=session.isRunning
+            let running=session.isRunning && !session.isInterrupted
             if running,let device{setBaseZoom(device)}
             publishDevice(id:id,video:video,ready:running)
             if !running{notifyFailure(id)}
         }
     }
     func deactivate(){
+        wantsSession=false;systemInterrupted=false;recoveryBudget=0
+        resumeTask?.cancel();resumeTask=nil
+        suspendHardware()
+    }
+    private func suspendHardware(){
+        let hadSession=token != nil
         setToken(nil);exportTask?.cancel();exportTask=nil
         ready=false;busy=false;recording=false;recordedAt=nil
+        guard hadSession else{return}
         queue.async{[self] in
-            // Do not retain a recording after the person cancels/leaves.
+            // An interrupted recording cannot be sent as a completed draft.
+            // Generation checks in the callbacks remove unfinished temp files.
             if movieOutput.isRecording{movieOutput.stopRecording()}
             setTorch(false)
             if session.isRunning{session.stopRunning()}
@@ -509,7 +757,20 @@ private final class PixelDirectCameraController:NSObject,ObservableObject,AVCapt
     }
     private func fail(){deactivate();onFailure?()}
     private func notifyFailure(_ id:UUID){
-        DispatchQueue.main.async{[weak self] in guard let self,self.token==id else{return};self.fail()}
+        DispatchQueue.main.async{[weak self] in
+            guard let self,self.token==id else{return}
+            let interrupted=self.systemInterrupted || self.session.isInterrupted
+            switch PixelCameraRecoveryPolicy.decision(wanted:self.wantsSession,active:self.foreground,interrupted:interrupted,ready:self.ready,retries:self.recoveryBudget){
+            case .ignore:return
+            case .waitForSystem:
+                self.systemInterrupted=interrupted
+                self.suspendHardware()
+            case .retry:
+                self.recoveryBudget-=1
+                self.suspendHardware();self.scheduleResume()
+            case .fail:self.fail()
+            }
+        }
     }
     private func cameraDevice(_ position:AVCaptureDevice.Position)->AVCaptureDevice?{
         if position == .back{
@@ -567,6 +828,7 @@ private final class PixelDirectCameraController:NSObject,ObservableObject,AVCapt
     }
     func setMode(video:Bool){
         guard ready,!busy,let id=token,video != videoMode else{return}
+        desiredVideo=video
         busy=true;flash=video ? .off:.auto
         queue.async{[self] in
             guard token==id else{return}
@@ -594,9 +856,18 @@ private final class PixelDirectCameraController:NSObject,ObservableObject,AVCapt
         let actual=device.videoZoomFactor/baseZoom
         let flash=video ? device.hasTorch:device.hasFlash
         let flip=cameraDevice(device.position == .front ? .back:.front) != nil
+        let front=device.position == .front
+        let lowLight=device.isLowLightBoostSupported
+        let lowLightOn=lowLight && device.automaticallyEnablesLowLightBoostWhenAvailable
+        let enhancement=device.maxExposureTargetBias>0.20
+        let enhanced=enhancement && device.exposureTargetBias>0.20
         DispatchQueue.main.async{[weak self] in
             guard let self,self.token==id else{return}
             self.ready=ready;self.busy=false;self.videoMode=video;self.hasFlash=flash;self.canFlip=flip
+            if ready{self.recoveryBudget=0}
+            self.frontCamera=front
+            self.lowLightSupported=lowLight;self.lowLightEnabled=lowLightOn
+            self.enhancementSupported=enhancement;self.enhancementEnabled=enhanced
             self.zoomChoices=choices.isEmpty ? [1]:choices
             self.zoomValue=choices.min(by:{abs($0-actual)<abs($1-actual)}) ?? 1
         }
@@ -639,6 +910,31 @@ private final class PixelDirectCameraController:NSObject,ObservableObject,AVCapt
                 try device.lockForConfiguration();defer{device.unlockForConfiguration()}
                 if device.isFocusPointOfInterestSupported,device.isFocusModeSupported(.autoFocus){device.focusPointOfInterest=point;device.focusMode = .autoFocus}
                 if device.isExposurePointOfInterestSupported,device.isExposureModeSupported(.continuousAutoExposure){device.exposurePointOfInterest=point;device.exposureMode = .continuousAutoExposure}
+            }catch{}
+        }
+    }
+    func toggleLowLight(){
+        guard ready,!busy,lowLightSupported,let id=token else{return}
+        let enabled = !lowLightEnabled
+        queue.async{[self] in
+            guard token==id,let device,device.isLowLightBoostSupported else{return}
+            do{
+                try device.lockForConfiguration();defer{device.unlockForConfiguration()}
+                device.automaticallyEnablesLowLightBoostWhenAvailable=enabled
+                DispatchQueue.main.async{[weak self] in if self?.token==id{self?.lowLightEnabled=enabled}}
+            }catch{}
+        }
+    }
+    func toggleEnhancement(){
+        guard ready,!busy,enhancementSupported,let id=token else{return}
+        let enabled = !enhancementEnabled
+        queue.async{[self] in
+            guard token==id,let device else{return}
+            do{
+                try device.lockForConfiguration();defer{device.unlockForConfiguration()}
+                let bias=min(device.maxExposureTargetBias,max(device.minExposureTargetBias,enabled ? 0.7:0))
+                device.setExposureTargetBias(bias,completionHandler:nil)
+                DispatchQueue.main.async{[weak self] in if self?.token==id{self?.enhancementEnabled=enabled}}
             }catch{}
         }
     }

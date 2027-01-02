@@ -6,7 +6,7 @@ reveal=chat.split("private var filterReveal:some View{",1)[1].split("private var
 assert "PixelChatFilterRevealLayout(progress:expanded ? 1:0)" in reveal
 assert ".clipped()" in reveal and ".allowsHitTesting(expanded)" in reveal
 assert ".accessibilityHidden(!expanded)" in reveal and ".animation(" in reveal
-layout=chat.split("private struct PixelChatFilterRevealLayout:",1)[1].split("private struct PixelChatStatusRequest:",1)[0]
+layout=chat.split("private struct PixelChatFilterRevealLayout:",1)[1].split("struct ChatsView: View {",1)[0]
 assert "var animatableData:CGFloat" in layout
 assert "size.height*min(1,max(0,progress))" in layout
 assert "height:size.height" in layout

@@ -6,31 +6,43 @@ import UIKit
 @MainActor struct PixelNavbarTransition: UIViewControllerRepresentable {
     let model:PixelStore
     let eligible:Bool
-    let openingChat:Bool
+    let routeActive:Bool
     let intent:PixelTabBarIntent
 
     func makeUIViewController(context:Context)->Probe {
         let controller=Probe()
         controller.model=model
         controller.eligible=eligible
-        controller.openingChat=openingChat
+        controller.routeActive=routeActive
         intent.anchor=controller
         return controller
     }
     func updateUIViewController(_ controller:Probe,context:Context){
         controller.model=model
         controller.eligible=eligible
-        controller.openingChat=openingChat
+        controller.routeActive=routeActive
         intent.anchor=controller
+        controller.clearCompletedReturn()
     }
 
     @MainActor final class Probe:UIViewController{
         weak var model:PixelStore?
         var eligible=false
-        var openingChat=false
+        var routeActive=false
         private var operation:UUID?
         private var returning=false
         private var previousChatVisible=false
+        private var previousChatID:UUID?
+
+        func clearCompletedReturn(){
+            guard !returning,!routeActive,model?.chatTabReturnTransition==true else{return}
+            DispatchQueue.main.async{[weak self] in
+                guard let self,!self.returning,!self.routeActive,self.model?.chatTabReturnTransition==true else{return}
+                var transaction=Transaction(animation:nil)
+                transaction.disablesAnimations=true
+                withTransaction(transaction){self.model?.chatTabReturnTransition=false}
+            }
+        }
 
         override func loadView(){
             let passive=UIView()
@@ -51,7 +63,7 @@ import UIKit
                   coordinator.viewController(forKey:.to) === root,
                   let source=coordinator.viewController(forKey:.from),source !== root,
                   let model,
-                  eligible,!model.mediaTabBarHidden,!model.archiveSelectionVisible else{return}
+                  !returning,eligible,!model.mediaTabBarHidden,!model.archiveSelectionVisible else{return}
             beginReturn(tab:tab,nav:nav,coordinator:coordinator,model:model)
         }
 
@@ -72,7 +84,10 @@ import UIKit
         override func viewDidAppear(_ animated:Bool){
             super.viewDidAppear(animated)
             guard #available(iOS 18.0,*),let tab=tabBarController,let nav=navigationController else{return}
-            if returning,let operation{endReturn(id:operation,tab:tab,nav:nav,cancelled:false)}
+            if returning,let operation{
+                PixelTabBarReturn.reconcile(id:operation,tab:tab,cancelled:false)
+                if returning{return}
+            }
             restoreVisibleRoot(tab:tab,nav:nav)
             // SwiftUI may apply tab toolbar preferences on the next run loop.
             // Reconcile only if the same root is still visible and selected.
@@ -84,14 +99,11 @@ import UIKit
         override func viewDidDisappear(_ animated:Bool){
             super.viewDidDisappear(animated)
             guard #available(iOS 18.0,*),let tab=tabBarController,let nav=navigationController else{return}
-            if !isSelected(nav:nav,tab:tab){
-                // Invalidate old completion callbacks rather than hiding the
-                // shared bar that now belongs to a different tab.
-                operation=nil;returning=false
+            if returning,let operation{
+                PixelTabBarReturn.reconcile(id:operation,tab:tab,cancelled:true)
+            }else if !isSelected(nav:nav,tab:tab){
+                operation=nil
                 model?.chatTabReturnTransition=false
-                UIView.performWithoutAnimation{tab.tabBar.alpha=1}
-            }else if returning,let operation{
-                endReturn(id:operation,tab:tab,nav:nav,cancelled:true)
             }
         }
 
@@ -110,7 +122,7 @@ import UIKit
         }
         @available(iOS 18.0,*)
         private func restoreVisibleRoot(tab:UITabBarController,nav:UINavigationController){
-            guard isSelected(nav:nav,tab:tab),
+            guard !returning,!routeActive,isSelected(nav:nav,tab:tab),
                   let root=nav.viewControllers.first,nav.topViewController === root,
                   belongs(to:root),eligible,
                   let model,!model.mediaTabBarHidden,!model.archiveSelectionVisible else{return}
@@ -121,58 +133,53 @@ import UIKit
                 if model.chatTabReturnTransition{model.chatTabReturnTransition=false}
                 model.activeChatID=nil
             }
-            UIView.performWithoutAnimation{
-                tab.tabBar.layer.removeAnimation(forKey:"opacity")
-                tab.tabBar.alpha=1
-                tab.setTabBarHidden(false,animated:false)
-            }
+            PixelTabBarIntent.setHidden(false,tab:tab)
         }
         @available(iOS 18.0,*)
         private func beginReturn(tab:UITabBarController,nav:UINavigationController,coordinator:UIViewControllerTransitionCoordinator,model:PixelStore){
             let id=UUID();operation=id;returning=true
             previousChatVisible=model.chatScreenVisible
-            let bar=tab.tabBar
-            PixelTabBarIntent.setHidden(false,tab:tab)
-            UIView.performWithoutAnimation{tab.view.layoutIfNeeded();bar.alpha=1}
+            previousChatID=model.activeChatID
             DispatchQueue.main.async{[weak self,weak model,weak tab,weak nav] in
                 guard let self,let tab,let nav,self.operation==id,self.isSelected(nav:nav,tab:tab) else{return}
                 var transaction=Transaction(animation:nil)
                 transaction.disablesAnimations=true
                 withTransaction(transaction){model?.chatTabReturnTransition=true}
             }
-            coordinator.notifyWhenInteractionChanges{[weak self,weak tab,weak nav] context in
-                guard context.isCancelled,let self,let tab,let nav,self.operation==id else{return}
-                self.endReturn(id:id,tab:tab,nav:nav,cancelled:true)
-            }
-            _=coordinator.animate(alongsideTransition:nil,completion:{[weak self,weak tab,weak nav] context in
-                guard let self,let tab,let nav,self.operation==id else{return}
-                self.endReturn(id:id,tab:tab,nav:nav,cancelled:context.isCancelled)
-            })
-        }
-
-        @available(iOS 18.0,*)
-        private func endReturn(id:UUID,tab:UITabBarController,nav:UINavigationController,cancelled:Bool){
-            guard operation==id else{return}
-            operation=nil;returning=false
-            guard isSelected(nav:nav,tab:tab) else{model?.chatTabReturnTransition=false;return}
-            var transaction=Transaction(animation:nil)
-            transaction.disablesAnimations=true
-            withTransaction(transaction){
-                if cancelled{model?.chatScreenVisible=previousChatVisible}
-                else{model?.chatScreenVisible=false}
-                model?.chatTabReturnTransition=false
-            }
-            let blocked=nav.topViewController !== nav.viewControllers.first || model?.mediaTabBarHidden==true || model?.archiveSelectionVisible==true || !eligible
-            UIView.performWithoutAnimation{
-                tab.setTabBarHidden(cancelled || blocked,animated:false)
-                tab.tabBar.alpha=1
-            }
+            PixelTabBarReturn.begin(id:id,nav:nav,tab:tab,coordinator:coordinator,
+                eligible:{[weak self,weak model] in
+                    self?.eligible==true && model?.mediaTabBarHidden==false && model?.archiveSelectionVisible==false
+                },didEnd:{[weak self,weak nav,weak tab] cancelled in
+                    guard let self,self.operation==id else{return}
+                    self.operation=nil
+                    self.returning=false
+                    guard let nav,let tab,self.isSelected(nav:nav,tab:tab) else{
+                        self.model?.chatTabReturnTransition=false
+                        return
+                    }
+                    var transaction=Transaction(animation:nil)
+                    transaction.disablesAnimations=true
+                    let keepReturn = !cancelled && self.routeActive && self.eligible
+                        && self.model?.mediaTabBarHidden==false && self.model?.archiveSelectionVisible==false
+                    withTransaction(transaction){
+                        self.model?.chatScreenVisible=cancelled && self.previousChatVisible
+                        self.model?.activeChatID=cancelled ? self.previousChatID:nil
+                        // Global search and locked chats can also pop to this root.
+                        self.model?.chatTabReturnTransition = keepReturn
+                    }
+                })
         }
 
         @available(iOS 18.0,*)
         private func beginDeparture(tab:UITabBarController,nav:UINavigationController,destination:UIViewController,coordinator:UIViewControllerTransitionCoordinator){
             guard eligible,isSelected(nav:nav,tab:tab) else{return}
             let id=UUID();operation=id
+            // A second push may race the previous route's deferred reset.
+            if model?.chatTabReturnTransition==true{
+                var transaction=Transaction(animation:nil)
+                transaction.disablesAnimations=true
+                withTransaction(transaction){model?.chatTabReturnTransition=false}
+            }
             PixelTabBarIntent.setHidden(true,tab:tab)
             _=coordinator.animate(alongsideTransition:nil,completion:{[weak self,weak tab,weak nav] context in
                 guard let self,let tab,let nav,self.operation==id else{return}

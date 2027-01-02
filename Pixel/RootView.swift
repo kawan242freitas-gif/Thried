@@ -16,10 +16,18 @@ struct Avatar: View {
 private enum MainTab: Hashable { case profile,calls,marketplace,updates,chats }
 struct RootView: View {
     @EnvironmentObject private var shakeFeedback:PixelShakeFeedbackController
+    @EnvironmentObject private var appLock:PixelAppLockController
+    @EnvironmentObject private var floatingStatus:PixelStatusFloatingController
     @EnvironmentObject private var model: PixelStore
     @State private var selected: MainTab = .chats
     @State private var statusClockRevision=UUID()
     @State private var accountMainVisible=true
+    @State private var notice:PixelIncomingMessageEvent?
+    @State private var alertNotice:PixelIncomingMessageEvent?
+    @AppStorage("pixel.notif.style") private var notificationStyle="Banners"
+    @AppStorage("pixel.notif.preview") private var notificationPreview=true
+    @AppStorage("pixel.notif.messages.show") private var messageNotices=true
+    @AppStorage("pixel.notif.groups.show") private var groupNotices=true
     @AppStorage("pixel.demo.avatar") private var avatarIndex=0
     @AppStorage("pixel.theme.iconStyle") private var themeIconStyle="original"
     @AppStorage(PixelModKeys.chatBadge) private var chatBadge=true
@@ -36,6 +44,9 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     var body: some View {
+        notificationLayer(tabContent).modifier(PixelChatPeekSource())
+    }
+    private var tabContent:some View {
         TabView(selection:$selected) {
             PixelTabStack(selected:selected == .profile,blocked:shakeFeedback.feedbackVisible || !accountMainVisible) {
                 ProfileView(onMainVisibilityChanged:{ accountMainVisible=$0 })
@@ -72,6 +83,70 @@ struct RootView: View {
             .alert("Não foi possível salvar o histórico",isPresented:$model.historyStorageError){Button("OK",role:.cancel){}}message:{Text("Seus dados anteriores foram preservados. Tente novamente ou reinicie o aplicativo.")}
             .alert("Autenticação não concluída",isPresented:$model.lockAuthFailed){Button("OK",role:.cancel){}}message:{Text("A conversa não foi alterada.")}
             .alert("Conversas trancadas",isPresented:$model.lockHelp){Button("OK",role:.cancel){}}message:{Text("A proteção é local. Não há criptografia de mensagens nem sincronização entre dispositivos.")}
+    }
+    private func notificationLayer<Content:View>(_ content:Content)->some View{
+        content
+            // A foreground overlay, not a safe-area inset: list, header and tabs
+            // keep their original geometry while the notification is displayed.
+            .overlay(alignment:.top){incomingBanner}
+            .onChange(of:model.latestIncomingMessage){_,event in
+                guard let event else{return}
+                presentIncoming(event)
+            }
+            .onChange(of:appLock.locked){_,locked in if locked{clearIncoming()}}
+            .onChange(of:floatingStatus.phase){_,phase in
+                if floatingStatus.session != nil && phase != .floating{clearIncoming()}
+            }
+            .onChange(of:scenePhase){_,phase in if phase != .active{clearIncoming()}}
+            .onChange(of:notificationStyle){_,_ in clearIncoming()}
+            .onChange(of:messageNotices){_,_ in clearIncoming()}
+            .onChange(of:groupNotices){_,_ in clearIncoming()}
+            .onChange(of:model.historyRevision){_,_ in
+                if let notice,!canPresent(notice){self.notice=nil}
+                if let alertNotice,!canPresent(alertNotice){self.alertNotice=nil}
+            }
+            .alert("Nova mensagem",isPresented:Binding(get:{alertNotice != nil},set:{if !$0{alertNotice=nil}}),presenting:alertNotice){event in
+                Button("Abrir"){openIncoming(event)}
+                Button("Fechar",role:.cancel){alertNotice=nil}
+            }message:{event in
+                Text((model.chat(event.conversationID)?.title ?? "Thried")+" — "+incomingPreview(event))
+            }
+    }
+    private func canPresent(_ event:PixelIncomingMessageEvent)->Bool{
+        guard scenePhase == .active,!appLock.locked,notificationStyle != "Nenhum",
+              floatingStatus.session == nil || floatingStatus.phase == .floating,
+              let chat=model.chat(event.conversationID),chat.unread>0,
+              chat.messages.last(where:{$0.id==event.messageID && !$0.mine}) != nil,
+              (chat.group ? groupNotices:messageNotices) else{return false}
+        let reading=model.chatScreenVisible && model.activeChatID==chat.id
+        return PixelIncomingMessageMotion.canNotify(reading:reading,blocked:chat.blocked==true,
+            locked:chat.locked==true,archived:chat.archived,muted:chat.muted==true)
+    }
+    private func incomingPreview(_ event:PixelIncomingMessageEvent)->String{
+        guard notificationPreview,let message=model.chat(event.conversationID)?.messages.last(where:{$0.id==event.messageID}) else{return "Nova mensagem"}
+        return chatMessageSnippet(message)
+    }
+    private func presentIncoming(_ event:PixelIncomingMessageEvent){
+        guard canPresent(event) else{return}
+        if notificationStyle=="Alertas"{notice=nil;alertNotice=event}
+        else if notificationStyle=="Banners"{alertNotice=nil;notice=event}
+    }
+    private func clearIncoming(){notice=nil;alertNotice=nil}
+    private func openIncoming(_ event:PixelIncomingMessageEvent){
+        guard canPresent(event) else{clearIncoming();return}
+        clearIncoming()
+        selected = .chats
+        model.incomingNoticeOpenChatID=event.conversationID
+    }
+    @ViewBuilder private var incomingBanner:some View{
+        if let notice,canPresent(notice),let chat=model.chat(notice.conversationID){
+            PixelIncomingMessageBanner(event:notice,title:chat.title,preview:incomingPreview(notice),
+                initials:chat.initials,color:chat.color,photoJPEG:chat.groupPreferences?.photoJPEG,
+                onOpen:{openIncoming(notice)},onDismiss:{if self.notice?.id==notice.id{self.notice=nil}})
+                .id(notice.id)
+                .padding(.horizontal,8).padding(.top,5)
+                .zIndex(10)
+        }
     }
     private func acknowledgeMissedCalls(){
         if let data=PixelCallBadgeLedger.seenAfterOpening(history:callHistoryData),data != seenMissedCallData{
@@ -157,16 +232,11 @@ private struct PixelChatFilterRevealLayout:Layout {
             proposal:ProposedViewSize(width:bounds.width,height:size.height))
     }
 }
-private struct PixelChatStatusRequest:Identifiable{
-    let id:UUID
-    let story:UpdateStory
-    let sequence:[UpdateStory]
-    let segment:Int
-}
 struct ChatsView: View {
     @Environment(\.pixelAccent) private var pixelGreen
     
     @EnvironmentObject private var model: PixelStore
+    @EnvironmentObject private var floatingStatus:PixelStatusFloatingController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo:.body) private var editWidth:CGFloat=78
@@ -189,7 +259,7 @@ struct ChatsView: View {
     @State private var offset:CGFloat=0
     @State private var goTo:UUID?
     @Namespace private var statusZoomNamespace
-    @State private var chatStatusViewer:PixelChatStatusRequest?
+    @State private var statusAvatarFrames:[UUID:CGRect]=[:]
     @StateObject private var chatBarIntent=PixelTabBarIntent()
     @State private var openSwipe:ConversationSwipeSelection?
     @State private var swipeScrollAnchor:CGFloat?
@@ -202,7 +272,7 @@ struct ChatsView: View {
     private var lockedCount:Int{model.conversations.filter{$0.locked==true}.count}
     private var secretMatch:Bool{!search.isEmpty && PixelLockSecret.matches(search)}
     private var revealLockRow:Bool{(lockedCount>0 || PixelLockSecret.exists) && !(hideLockedFolder && PixelLockSecret.exists) && search.isEmpty && filter == .all && customFilter == nil}
-    private var unreadCount:Int { model.conversations.filter{!$0.archived && $0.locked != true && $0.unread>0}.count }
+    private var unreadCount:Int { model.unreadConversationCount }
     private var archivedCount:Int { model.conversations.filter{$0.archived && $0.locked != true}.count }
     var visible:[Conversation] { model.pinnedFirst(model.conversations.filter{ chat in
         guard !chat.archived && chat.locked != true && !secretMatch else{return false};guard search.isEmpty || chat.title.localizedCaseInsensitiveContains(search) || chat.messages.contains(where:{$0.text.localizedCaseInsensitiveContains(search)})else{return false}
@@ -212,7 +282,7 @@ struct ChatsView: View {
     private let searchTravel:CGFloat=PixelSearchCollapseGeometry.travel
     private var chatRootModalBlocked:Bool {
         selectionMode || showNew || showBrief || contextLists != nil ||
-        lockRequest != nil || swipeMore != nil || chatStatusViewer != nil
+        lockRequest != nil || swipeMore != nil
     }
     private var chatRootBlocked:Bool {
         chatRootModalBlocked || ((showGlobalSearch || showLockedFolder) && !model.chatTabReturnTransition)
@@ -221,7 +291,7 @@ struct ChatsView: View {
     private var collapse:CGFloat{min(1,max(0,offset/searchTravel))}
     var body: some View {
         mainLayout
-            .background(PixelNavbarTransition(model:model,eligible:!chatRootModalBlocked && !model.mediaTabBarHidden && !model.archiveSelectionVisible,openingChat:goTo != nil,intent:chatBarIntent).frame(width:0,height:0))
+            .background(PixelNavbarTransition(model:model,eligible:!chatRootModalBlocked && !model.mediaTabBarHidden && !model.archiveSelectionVisible,routeActive:goTo != nil || showGlobalSearch || showLockedFolder,intent:chatBarIntent).frame(width:0,height:0))
 .toolbar(.hidden,for:.navigationBar).toolbarBackground(.hidden,for:.tabBar).toolbar(chatRootBlocked || model.conversationTabBarHidden || (goTo != nil && !model.chatTabReturnTransition) ? .hidden:.visible,for:.tabBar).navigationDestination(item:$goTo){id in ChatView(id:id)}
             .navigationDestination(isPresented:$showLockedFolder){LockedChatsView(authorized:true)}
             .navigationDestination(isPresented:$showGlobalSearch){LockedChatSearchView()}
@@ -229,7 +299,8 @@ struct ChatsView: View {
             .alert("Não foi possível autenticar",isPresented:$lockFailed){Button("OK",role:.cancel){}}message:{Text("Utilize o Face ID ou o código do dispositivo para abrir as conversas trancadas.")}
             .pixelBottomSheet(item:$contextLists){chat in ContextListsDemo(chat:chat)}
             .pixelBottomSheet(item:$swipeMore){chat in ConversationSwipeMoreSheet(id:chat.id)}
-            .onAppear{resetTransientGestures()}
+            .onAppear{resetTransientGestures();openRequestedNotice()}
+            .onChange(of:model.incomingNoticeOpenChatID){_,_ in openRequestedNotice()}
             .onDisappear{resetTransientGestures()}
             .onChange(of:scenePhase){_,_ in resetTransientGestures()}
             .onChange(of:search){_,_ in openSwipe=nil}
@@ -241,34 +312,24 @@ struct ChatsView: View {
             .sheet(isPresented:$showNew){NewConversationView(onChoose:{id in showNew=false;DispatchQueue.main.asyncAfter(deadline:.now()+0.35){openChat(id)}})}
             .sheet(isPresented:$showBrief){PixelNavigationStack{List{Section("Não lidas"){ForEach(model.conversations.filter{$0.unread>0 && $0.locked != true}){c in Text("\(c.title): \(c.messages.last?.text ?? "")")}}}.navigationTitle("Em um relance").toolbar{ToolbarItem(placement:.confirmationAction){Button("Concluir"){showBrief=false}}}}}
             .confirmationDialog("Apagar conversas selecionadas?",isPresented:$deleteSelected,titleVisibility:.visible){Button("Apagar",role:.destructive){for id in selected{model.deleteConversation(id)};finishSelection()};Button("Cancelar",role:.cancel){}}message:{Text("Somente as conversas fictícias desta prévia serão removidas.")}
-            .fullScreenCover(item:$chatStatusViewer){request in
-                statusViewer(request)
-            }
+            .onPreferenceChange(PixelStatusAvatarFrameKey.self){statusAvatarFrames=$0}
     }
     private func openChatStatus(_ chat:Conversation){
-        guard !selectionMode,goTo==nil,chatStatusViewer==nil else{return}
+        guard !selectionMode,goTo==nil else{return}
         guard model.contactStatusRing(for:chat.id) != .none else{openChat(chat.id);return}
-        let active=model.statusInbox.activeStories(for:chat.id)
+        if floatingStatus.phase == .floating && floatingStatus.session?.originChatID==chat.id{
+            floatingStatus.expand(reduceMotion:reduceMotion);return
+        }
+        let own=chat.title.hasPrefix("Minhas notas")
+        let active=own ? model.ownStatuses.filter{$0.isActive()}:model.statusInbox.activeStories(for:chat.id)
         guard !active.isEmpty else{openChat(chat.id);return}
         let ordered=active.sorted{($0.createdAt ?? .distantPast)<($1.createdAt ?? .distantPast)}
-        let story=ordered.first{story in
+        let story=own ? ordered[0]:(ordered.first{story in
             (0..<max(1,story.frames)).contains{model.statusInbox.viewed[story.id]?.contains($0) != true}
-        } ?? ordered[0]
-        let firstUnseen=(0..<max(1,story.frames)).first{model.statusInbox.viewed[story.id]?.contains($0) != true} ?? 0
-        chatStatusViewer=PixelChatStatusRequest(id:chat.id,story:story,sequence:ordered,segment:firstUnseen)
-    }
-    @ViewBuilder private func statusViewer(_ request:PixelChatStatusRequest)->some View{
-        let viewer=StatusViewerDemo(initialStory:request.story,initialSegment:request.segment,sequence:request.sequence,
-            onClose:{chatStatusViewer=nil},onHide:{id in model.hideIncomingStatus(id)},onPublish:{_ in},
-            onViewSegment:{id,segment in model.markStatusViewed(id,segment:segment)},
-            isLiked:{id,segment in model.isIncomingStatusLiked(id,segment:segment)},
-            onToggleLike:{id,segment in model.toggleIncomingStatusLike(id,segment:segment)})
-        if #available(iOS 18.0,*),!reduceMotion{
-            // The source is the ring itself, not the full chat row.
-            viewer.navigationTransition(.zoom(sourceID:request.id,in:statusZoomNamespace))
-        }else if #available(iOS 27.0,*){
-            viewer.navigationTransition(.crossFade)
-        }else{viewer}
+        } ?? ordered[0])
+        let firstUnseen=own ? 0:((0..<max(1,story.frames)).first{model.statusInbox.viewed[story.id]?.contains($0) != true} ?? 0)
+        floatingStatus.open(story,sequence:ordered,segment:firstUnseen,originChatID:chat.id,
+            entryFrame:statusAvatarFrames[chat.id],reduceMotion:reduceMotion)
     }
     private var mainLayout:some View {
         GeometryReader{geo in
@@ -389,7 +450,7 @@ struct ChatsView: View {
         }label:{
             HStack(spacing:0){
                 PixelSelectionMark(selected:isSelected).frame(width:40,alignment:.leading).padding(.leading,16)
-                ConversationRow(chat:chat,mainListIcons:true).padding(.leading,-16)
+                ConversationRow(chat:chat,mainListIcons:true,isTyping:model.typingConversationID==chat.id).padding(.leading,-16)
             }.contentShape(Rectangle()).background(isSelected ? pixelSurface(0.11):pixelBackground)
         }.buttonStyle(.plain).accessibilityAddTraits(isSelected ? .isSelected:[])
     }
@@ -405,8 +466,9 @@ struct ChatsView: View {
             onOpenStatus:hasStatus ? {openChatStatus(chat)}:nil,
             hybridAvatar:true
         ){
-            ConversationRow(chat:chat,statusZoomNamespace:statusZoomNamespace,mainListIcons:true)
-                .contextMenu(menuItems:{chatContextItems(chat)},preview:{ChatPeekDemo(chat:chat)})
+            ConversationRow(chat:chat,statusZoomNamespace:statusZoomNamespace,mainListIcons:true,isTyping:model.typingConversationID==chat.id,
+                reportStatusOrigin:hasStatus,detachedStatus:floatingStatus.session?.originChatID==chat.id && floatingStatus.phase.compact)
+                .contextMenu(menuItems:{chatContextItems(chat)},preview:{ChatPeekDemo(id:chat.id)})
                 .task(id:chat.messages.last?.id){await PixelVoiceWaveSamples.warmRecent(chat.messages)}
         }
     }
@@ -437,6 +499,14 @@ struct ChatsView: View {
         }.padding(.trailing,16).padding(.bottom,15)
     }
     private func openChat(_ id:UUID){chatBarIntent.hideBeforeNavigation();goTo=id}
+    private func openRequestedNotice(){
+        guard let id=model.incomingNoticeOpenChatID else{return}
+        model.incomingNoticeOpenChatID=nil
+        guard let chat=model.chat(id),chat.locked != true,chat.blocked != true else{return}
+        resetTransientGestures()
+        if selectionMode{finishSelection()}
+        openChat(id)
+    }
     private func resetTransientGestures(){
         var transaction=Transaction(animation:nil)
         transaction.disablesAnimations=true
@@ -617,6 +687,7 @@ enum PixelConversationAvatarSizing{
 
 struct ConversationRow:View {
     @Environment(\.pixelAccent) private var pixelGreen
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(PixelModKeys.hidePreviews) private var hidePreviews=false
     @AppStorage(PixelModKeys.hideTimes) private var hideTimes=false
     @AppStorage(PixelModKeys.compactChats) private var compactChats=false
@@ -624,6 +695,10 @@ struct ConversationRow:View {
     var statusZoomNamespace:Namespace.ID?=nil
     @ScaledMetric(relativeTo:.body) private var standardAvatar:CGFloat=56
     var mainListIcons = false
+    var isTyping=false
+    var reportStatusOrigin=false
+    var detachedStatus=false
+    private var showTyping:Bool{isTyping && !hidePreviews && chat.locked != true && chat.blocked != true}
     @ScaledMetric(relativeTo: .subheadline) private var previewHeight: CGFloat = 18
     private var avatarSize:CGFloat{PixelConversationAvatarSizing.diameter(standard:standardAvatar,compact:compactChats,hybrid:mainListIcons)}
     private var snippet:String{
@@ -642,23 +717,43 @@ struct ConversationRow:View {
                     if mainListIcons && chat.muted == true{rowGlyph("RowMuted").accessibilityLabel("Silenciada")}
                     Spacer(minLength:6)
                     if !hideTimes,let msg=chat.messages.last{
-                        Text(dateLabel(msg.date)).font(.footnote).foregroundStyle(mainListIcons ? pixelMuted:(chat.unread>0 ? pixelGreen:pixelMuted)).lineLimit(1)
+                        Text(dateLabel(msg.date)).font(.footnote).foregroundStyle(chat.unread>0 && chat.muted != true ? pixelGreen:pixelMuted).lineLimit(1)
                     }
                 }
-                HStack(alignment:.top,spacing:mainListIcons ? previewTextGap:5){
-                    if !hidePreviews{
-                        if mainListIcons {
-                            if hasMainPreviewGlyphs {
-                                HStack(alignment:.top,spacing:3.5*previewScale){previewGlyphs}
+                HStack(alignment:.top,spacing:5){
+                    // Keep the outgoing preview in the same measured slot.
+                    // Only its opacity changes during typing; no row or scroll
+                    // position is animated. Receipt swaps text immediately.
+                    ZStack(alignment:.topLeading){
+                        HStack(alignment:.top,spacing:mainListIcons ? previewTextGap:5){
+                            if !hidePreviews{
+                                if mainListIcons {
+                                    if hasMainPreviewGlyphs{
+                                        HStack(alignment:.top,spacing:3.5*previewScale){previewGlyphs}
+                                    }
+                                }else{previewGlyphs}
                             }
-                        } else {previewGlyphs}
+                            Text(snippet).font(.subheadline).foregroundStyle(pixelMuted).lineLimit(compactChats ? 1:2)
+                        }
+                        .opacity(showTyping ? 0:1)
+                        .accessibilityHidden(showTyping)
+                        Text("digitando...").font(.subheadline.italic()).foregroundStyle(pixelMuted)
+                            .lineLimit(1).opacity(showTyping ? 1:0)
+                            .accessibilityHidden(!showTyping)
                     }
-                    Text(snippet).font(.subheadline).foregroundStyle(pixelMuted).lineLimit(compactChats ? 1:2)
-                    Spacer(minLength:4)
+                    .frame(maxWidth:.infinity,alignment:.leading)
+                    .animation(reduceMotion || !showTyping ? nil:.easeInOut(duration:PixelIncomingMessageMotion.typingFade),value:showTyping)
                     if chat.muted == true && !mainListIcons {
                         PixelControlGlyph(name:"bell.slash.fill",size:14,color:pixelMuted).accessibilityLabel("Silenciada")
                     }
-                    unreadBadge
+                    if mainListIcons{
+                        // A reserved minimum badge size keeps text and avatar
+                        // from jumping when the first unread message arrives.
+                        ZStack(alignment:.trailing){
+                            Color.clear.frame(width:21,height:21).accessibilityHidden(true)
+                            unreadBadge
+                        }
+                    }else{unreadBadge}
                     if chat.isPinned{Image(systemName:"pin.fill").rotationEffect(.degrees(40)).foregroundStyle(pixelMuted).font(.system(size:13))}
                 }
             }.frame(maxHeight:.infinity,alignment:.top).padding(.vertical,compactChats ? 7:(mainListIcons ? 8:10))
@@ -673,7 +768,14 @@ struct ConversationRow:View {
     private var avatar:some View{
         Group{
             if chat.isBroadcast{BroadcastAvatar(size:avatarSize)}
-            else{PixelContactStatusAvatar(chat:chat,size:avatarSize)}
+            else{PixelContactStatusAvatar(chat:chat,size:avatarSize,detached:detachedStatus)}
+        }
+        .background{
+            if reportStatusOrigin{
+                GeometryReader{geo in
+                    Color.clear.preference(key:PixelStatusAvatarFrameKey.self,value:[chat.id:geo.frame(in:.global)])
+                }
+            }
         }
         // The zoom configuration clips only the avatar source, not the timer.
         .modifier(PixelPhotoZoomSource(id:chat.id,namespace:statusZoomNamespace,cornerRadius:avatarSize/2))
@@ -772,7 +874,7 @@ struct ConversationRow:View {
             if chat.manuallyUnread==true{Circle().fill(pixelGreen).frame(width:13,height:13).accessibilityLabel("Não lida")}
             else if mainListIcons{
                 Text(pixelUnreadLabel(chat.unread)).font(.system(size:13,weight:.semibold))
-                    .foregroundStyle(chat.muted == true ? pixelInk:.black).monospacedDigit()
+                    .foregroundStyle(chat.muted == true ? pixelInk:ChatColors.foreground(for:PixelTheme.current().accent)).monospacedDigit()
                     .padding(.horizontal,5).frame(minWidth:21,minHeight:21)
                     .background(chat.muted == true ? pixelSurface(0.21):pixelGreen,in:Capsule())
                     .accessibilityLabel("\(chat.unread) mensagens não lidas")
@@ -879,7 +981,7 @@ struct ArchivedView: View {
                                             if c.isPerson{Button(c.blocked==true ? "Desbloquear "+c.title:"Bloquear "+c.title,systemImage:"nosign"){archiveContextTarget=c.id;archiveContextAction=c.blocked==true ? "Desbloquear":"Bloquear";archiveContextConfirm=true}}
                                             Button("Limpar conversa",systemImage:"xmark.circle"){archiveContextTarget=c.id;archiveContextAction="Limpar";archiveContextConfirm=true}
                                             Button("Apagar conversa",systemImage:"trash",role:.destructive){archiveContextTarget=c.id;archiveContextAction="Apagar";archiveContextConfirm=true}
-                                        },preview:{ChatPeekDemo(chat:c)})
+                                        },preview:{ChatPeekDemo(id:c.id)})
                                         .task(id:c.messages.last?.id){await PixelVoiceWaveSamples.warmRecent(c.messages)}
                                 }
                             }
